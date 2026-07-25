@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -9,11 +10,13 @@ from sqlalchemy import select
 
 from .. import db as dbm, settings
 from ..events import broadcaster
-from ..models import Song, SongSection
+from ..models import Project, Song, SongSection
 from ..services import ai, jobs, lyrics as lyrics_svc, pipeline
 from .deps import resolve_project
 
 router = APIRouter()
+
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".aiff"}
 
 
 def _lyrics_dict(song: Song) -> dict | None:
@@ -80,6 +83,37 @@ def song_get(pid: str) -> dict:
         if song is None:
             raise HTTPException(404, "no song set")
         return _song_dict(song)
+
+
+class RelinkSong(BaseModel):
+    path: str
+
+
+@router.post("/projects/{pid}/song/relink")
+def song_relink(pid: str, body: RelinkSong) -> dict:
+    """Re-point the song at a new file location WITHOUT losing its analysis
+    (BPM, beats, sections, lyrics). Use it when the audio file was moved or
+    renamed on disk — e.g. after relocating media independently of the project.
+    Only the recorded path changes; everything else is kept."""
+    video_dir = resolve_project(pid)
+    new = Path(body.path).expanduser()
+    if not new.is_file():
+        raise HTTPException(400, f"not a file: {new}")
+    if new.suffix.lower() not in AUDIO_EXTENSIONS:
+        raise HTTPException(400, f"unsupported audio format: {new.suffix}")
+    resolved = str(new.resolve())
+    with dbm.open_session(video_dir) as db:
+        song = db.scalar(select(Song))
+        if song is None:
+            raise HTTPException(404, "no song set")
+        song.path = resolved
+        project = db.scalar(select(Project))
+        if project is not None:
+            project.song_path = resolved
+        db.commit()
+        result = _song_dict(song)
+    broadcaster.publish(pid, "song", {})
+    return result
 
 
 class SongAudioUpdate(BaseModel):

@@ -27,6 +27,7 @@ REGISTRY_PATH = Path(
 )
 
 _engines: dict[str, sessionmaker] = {}
+_engine_of: dict[str, object] = {}
 _lock = threading.Lock()
 
 
@@ -58,6 +59,17 @@ def register_project(video_dir: str | Path) -> str:
         reg[pid] = str(Path(video_dir).resolve())
         _save_registry(reg)
     return pid
+
+
+def unregister_project(pid: str) -> None:
+    """Drop a project from the registry (the storage folder on disk is left
+    untouched). Used by 'remove from list' and as the last step of a move
+    (after the folder has been re-registered under its new path-derived id)."""
+    with _lock:
+        reg = _load_registry()
+        if pid in reg:
+            del reg[pid]
+            _save_registry(reg)
 
 
 def list_projects() -> dict[str, str]:
@@ -165,8 +177,24 @@ def session_factory(video_dir: str | Path) -> sessionmaker:
             _ensure_columns(engine)
             _seed_sources(engine)
             _engines[resolved] = sessionmaker(bind=engine, expire_on_commit=False)
+            _engine_of[resolved] = engine
         return _engines[resolved]
 
 
 def open_session(video_dir: str | Path) -> Session:
     return session_factory(video_dir)()
+
+
+def dispose_engine(video_dir: str | Path) -> None:
+    """Close the pooled SQLite engine for a project and drop it from the cache,
+    so the OS releases its file handle. On Windows the .montage-cache/montage.db
+    file is locked while a connection is open, which makes moving or deleting the
+    project folder fail — call this before either operation."""
+    resolved = str(Path(video_dir).resolve())
+    with _lock:
+        factory = _engines.pop(resolved, None)
+        engine = _engine_of.pop(resolved, None)
+    if engine is not None:
+        engine.dispose()
+    # factory is kept only to cache sessionmakers; nothing else to free.
+    _ = factory

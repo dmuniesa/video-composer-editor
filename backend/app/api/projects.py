@@ -139,6 +139,77 @@ def project_import(body: ImportProject) -> dict:
     return project_get(pid)
 
 
+@router.delete("/projects/{pid}")
+def project_delete(pid: str, delete_files: bool = False) -> dict:
+    """Remove a project from the registry. With delete_files=false the storage
+    folder is left on disk (the project can be re-imported later); with
+    delete_files=true the whole storage folder is deleted (database, cache,
+    proxies, timeline). The original footage — which lives in the separate Source
+    folders — is never touched either way."""
+    video_dir = dbm.video_dir_for(pid)
+    if video_dir is None:
+        raise HTTPException(404, f"unknown project {pid}")
+    if jobs.list_jobs(pid, active_only=True):
+        raise HTTPException(409, "stop this project's running jobs before removing it")
+    # Release the SQLite file handle so Windows lets us delete/move the folder.
+    dbm.dispose_engine(video_dir)
+    if delete_files:
+        try:
+            shutil.rmtree(video_dir)
+        except OSError as exc:
+            raise HTTPException(500, f"could not delete {video_dir}: {exc}")
+    dbm.unregister_project(pid)
+    return {"ok": True, "id": pid}
+
+
+class MoveProject(BaseModel):
+    dest_dir: str  # folder that becomes the project's new home
+
+
+@router.post("/projects/{pid}/move")
+def project_move(pid: str, body: MoveProject) -> dict:
+    """Relocate a project to another folder by moving ONLY its .montage-cache/
+    (database, thumbnails, proxies, peaks) into the destination. The destination
+    becomes the project's new storage folder.
+
+    Media files are never touched: footage sources and the song are referenced by
+    absolute path and stay where they are, so they keep resolving unchanged. The
+    project id is the SHA1 of the resolved storage path, so it changes here — the
+    cache is moved, re-registered under the new id, and Project.video_dir updated.
+    Returns the project under its new id."""
+    old = dbm.video_dir_for(pid)
+    if old is None:
+        raise HTTPException(404, f"unknown project {pid}")
+    if jobs.list_jobs(pid, active_only=True):
+        raise HTTPException(409, "stop this project's running jobs before moving it")
+    old = old.resolve()
+    dest = Path(body.dest_dir).expanduser()
+    if not dest.is_dir():
+        raise HTTPException(400, f"not a directory: {dest}")
+    dest = dest.resolve()
+    if dest == old:
+        raise HTTPException(400, "the project is already in that location")
+    old_cache = dbm.cache_dir_for(old)
+    new_cache = dbm.cache_dir_for(dest)
+    if not old_cache.is_dir():
+        raise HTTPException(400, f"no .montage-cache found in {old}")
+    if new_cache.exists():
+        raise HTTPException(409, f"a project (.montage-cache) already exists in {dest}")
+    dbm.dispose_engine(old)
+    try:
+        shutil.move(str(old_cache), str(new_cache))
+    except OSError as exc:
+        raise HTTPException(500, f"could not move {old_cache} to {new_cache}: {exc}")
+    new_pid = dbm.register_project(dest)
+    with dbm.open_session(dest) as db:
+        project = db.scalar(select(Project))
+        if project is not None:
+            project.video_dir = str(dest)
+        db.commit()
+    dbm.unregister_project(pid)
+    return project_get(new_pid)
+
+
 def _source_dict(db, source: Source) -> dict:
     count = db.scalar(
         select(func.count(Video.id)).where(Video.source_id == source.id)

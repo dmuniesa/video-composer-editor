@@ -137,6 +137,14 @@ export const IcTrash = () => (
   </svg>
 )
 
+export const IcMore = () => (
+  <svg {...base} fill="currentColor" stroke="none">
+    <circle cx="5" cy="12" r="1.7" />
+    <circle cx="12" cy="12" r="1.7" />
+    <circle cx="19" cy="12" r="1.7" />
+  </svg>
+)
+
 export const IcMic = () => (
   <svg {...base}>
     <rect x="9" y="3" width="6" height="11" rx="3" />

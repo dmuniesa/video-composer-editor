@@ -185,6 +185,45 @@ button.primary.big:hover { filter: brightness(1.12); }
 }
 .project-open { flex-shrink: 0; font-size: 12px; color: var(--accent); opacity: 0; transition: opacity 0.15s; }
 .project-card:hover .project-open { opacity: 1; }
+.project-card { cursor: pointer; }
+.project-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Per-card "⋯" menu (move / remove / delete). Mirrors the ctx-menu look. */
+.project-more { position: relative; flex-shrink: 0; }
+.project-more-btn {
+  width: 30px; height: 30px; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 7px;
+  color: var(--text-dim);
+}
+.project-more-btn:hover { color: var(--text); background: var(--bg-elevated); border-color: var(--border); }
+.project-more-btn svg { width: 16px; height: 16px; display: block; }
+.project-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  min-width: 236px; padding: 4px;
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column;
+}
+/* .ctx-item is defined globally (MontagePage context menu); reuse it here. */
+.project-menu .ctx-item .hint { margin-left: auto; color: var(--text-dim); font-size: 10.5px; }
+.project-menu .ctx-item.danger { color: var(--danger); }
+.project-menu .ctx-item.danger:hover { background: rgba(229, 83, 75, 0.16); }
+
+.home-error {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+
+/* Move progress / done banner. Reuses the global .status-dot (.busy pulses). */
+.home-status {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 8px; font-size: 13px;
+  background: var(--bg-panel); border: 1px solid var(--border);
+}
+.home-status.moving { border-color: var(--accent); }
+.home-status.done { border-color: var(--ok); }
+.home-status .status-dot { width: 8px; height: 8px; flex: none; }
+.home-status .mono { font-family: monospace; font-size: 11px; color: var(--text-dim); }
 
 .steps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .step-card {
@@ -293,6 +332,7 @@ kbd {
 .legend .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
 .song-card { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.song-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .song-icon {
   flex-shrink: 0; width: 38px; height: 38px; border-radius: 9px;
   display: flex; align-items: center; justify-content: center; background: var(--accent-soft);
@@ -650,10 +690,12 @@ kbd {
   margin-bottom: 8px; border-bottom: 1px solid var(--border);
 }
 .compose-panel textarea { resize: vertical; font-size: 12px; }
-.compose-divider { height: 1px; background: var(--border); margin: 2px 0; }
-.compose-external { display: flex; flex-direction: column; gap: 6px; }
+.compose-external {
+  display: flex; flex-direction: column; gap: 6px;
+  padding-top: 8px; border-top: 1px solid var(--border);
+}
 .compose-external-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.compose-external-title { font-size: 11px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.compose-external-title { font-size: 13px; font-weight: 600; }
 .compose-external-actions { display: flex; gap: 6px; }
 .compose-external-actions .primary { flex: 1; }
 .compose-report { font-size: 11px; line-height: 1.45; border-radius: 6px; padding: 6px 8px; border: 1px solid var(--border); }
@@ -680,10 +722,15 @@ kbd {
   border-bottom: 1px solid var(--border);
   cursor: move; user-select: none; touch-action: none;
 }
-.preview-pop video {
-  display: block; width: 100%; flex: 1; min-height: 0;
-  aspect-ratio: 16 / 9; object-fit: contain; background: #000;
+.preview-pop-stage {
+  position: relative; flex: 1; min-height: 0;
+  aspect-ratio: 16 / 9; background: #000;
 }
+.preview-pop-stage video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; background: #000; opacity: 0;
+}
+.preview-pop-stage video.on { opacity: 1; }
 .preview-pop-controls {
   display: flex; gap: 6px; align-items: center; padding: 4px 8px;
   border-top: 1px solid var(--border);
@@ -826,6 +873,19 @@ kbd {
 .bin-head { display: flex; align-items: center; gap: 6px; }
 .bin-title { flex: 1; font-size: 13px; font-weight: 600; }
 .bin-title .hint { font-weight: 400; }
+/* clickable title row that collapses a bin section (External response, Clips).
+   Auto-compose keeps its whole head clickable, so it doesn't use this class. */
+.section-collapse-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer; color: inherit; font: inherit; text-align: left;
+}
+/* the Clips title toggle fills the row so the sort/view/AI controls stay right */
+.bin-title-toggle { flex: 1; min-width: 0; }
+/* Clips section body, hidden when the section is collapsed (class on .bin) */
+.bin.clips-collapsed .bin-filter,
+.bin.clips-collapsed .bin-list,
+.bin.clips-collapsed .bin-empty { display: none; }
 /* unobtrusive sort picker: shows just the ↕ glyph, expands on hover/focus */
 .bin-sort {
   appearance: none; -webkit-appearance: none;

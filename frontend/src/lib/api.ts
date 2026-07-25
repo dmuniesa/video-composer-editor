@@ -69,6 +69,17 @@ export const api = {
   importProject: (project_dir: string) =>
     req<ProjectInfo>('/api/projects/import', { method: 'POST', body: JSON.stringify({ project_dir }) }),
   getProject: (pid: string) => req<ProjectInfo>(`/api/projects/${pid}`),
+  /** Remove a project from the list. With delete_files=false the storage folder
+   *  is kept on disk (re-importable later); with true the folder is deleted. */
+  removeProject: (pid: string, delete_files = false) =>
+    req<{ ok: boolean }>(`/api/projects/${pid}?delete_files=${delete_files}`, { method: 'DELETE' }),
+  /** Move a project's storage folder into dest_dir. Returns the project under
+   *  its new id (the id is derived from the storage path, so it changes). */
+  moveProject: (pid: string, dest_dir: string) =>
+    req<ProjectInfo>(`/api/projects/${pid}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ dest_dir }),
+    }),
 
   sources: (pid: string) => req<Source[]>(`/api/projects/${pid}/sources`),
   addSource: (pid: string, path: string, label?: string) =>
@@ -98,6 +109,12 @@ export const api = {
     }),
   setSong: (pid: string, path: string) =>
     req<{ ok: boolean }>(`/api/projects/${pid}/song`, {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  /** Re-point the song at a moved/renamed file, keeping its analysis intact. */
+  relinkSong: (pid: string, path: string) =>
+    req<SongInfo>(`/api/projects/${pid}/song/relink`, {
       method: 'POST',
       body: JSON.stringify({ path }),
     }),

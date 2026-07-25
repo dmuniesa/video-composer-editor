@@ -7,7 +7,7 @@ import type { ComposeReport, SongInfo, TimelineClip, Track, Video } from '../lib
 import InfoTip from '../components/InfoTip'
 import {
   IcChevronDown, IcDownload, IcFilm, IcGear, IcLevels, IcMagnet, IcMonitor, IcNormalize, IcPause, IcPlay,
-  IcPlus, IcRange, IcRedo, IcRefresh, IcRipple, IcScissors, IcSkipBack, IcSparkles, IcStar, IcTrackMinus,
+  IcPin, IcPlus, IcRange, IcRedo, IcRefresh, IcRipple, IcScissors, IcSkipBack, IcSparkles, IcStar, IcTrackMinus,
   IcTrackPlus, IcTrash, IcUndo, IcVolumeOff, IcVolumeOn, IcZoomIn, IcZoomOut,
 } from '../components/icons'
 import ScrubThumb from '../components/ScrubThumb'
@@ -21,6 +21,9 @@ const RULER_H = 26
 const TL_AUDIO_H = 88 // mirrors .tl-audio height in index.css — where the video tracks begin
 const HEADER_W = 44 // width of the fixed (sticky-left) lane-header column
 const SNAP_PX = 8
+/** seconds before a clip boundary to start preloading the next clip into the
+ *  idle <video>, so the swap at the boundary is seamless (no black frame). */
+const PRELOAD_LOOKAHEAD = 2
 
 const SEQ_RATIOS = [
   { label: '16:9', w: 16, h: 9 },
@@ -205,9 +208,22 @@ export default function MontagePage({ pid }: { pid: string }) {
   const [binDrag, setBinDrag] = useState<{ video_id: number; t_in: number; t_out: number } | null>(null)
   /** snapped drop position while hovering a track with a bin item */
   const [dropPos, setDropPos] = useState<{ trackId: number; time: number } | null>(null)
-  const [playhead, setPlayhead] = useState(0)
+  // `playhead` is NOT React state on purpose: the RAF loop advances it ~60×/sec,
+  // and as state it re-rendered this whole (huge) page every frame. It now lives
+  // in `playheadRef` (painted straight to the DOM); the preview <video>/<audio>
+  // are synced imperatively from the same RAF tick — no React commits per frame.
   const [previewOpen, setPreviewOpen] = useState(true)
-  const [previewLowRes, setPreviewLowRes] = useState(true)
+  const [previewLowRes, setPreviewLowRes] = useState(
+    () => localStorage.getItem('montagePreviewLowRes') !== '0',
+  )
+  /** clip audio in the preview (preview.mp3). Off = only the mute video + song. */
+  const [clipAudioOn, setClipAudioOn] = useState(
+    () => localStorage.getItem('montageClipAudio') !== '0',
+  )
+  /** auto-scroll the timeline to keep the playhead in view during playback */
+  const [followPlayhead, setFollowPlayhead] = useState(
+    () => localStorage.getItem('montageFollowPlayhead') !== '0',
+  )
   /** null = default position (anchored bottom-right via CSS); otherwise the last
    *  dragged position, kept for the session. */
   const [popPos, setPopPos] = useState<{ x: number; y: number } | null>(() => {
@@ -228,14 +244,46 @@ export default function MontagePage({ pid }: { pid: string }) {
   const [instructions, setInstructions] = useState('')
   const [composing, setComposing] = useState(false)
   const [composeResult, setComposeResult] = useState('')
-  const [composeOpen, setComposeOpen] = useState(false)
+  // Collapsible bin sections — Auto-compose, External response, Clips. Each
+  // remembers its open/collapsed state for the browser session (a workspace
+  // layout preference, not project data), so sessionStorage, not localStorage.
+  const [composeOpen, setComposeOpen] = useState(
+    () => sessionStorage.getItem('montageSec:compose') !== '0',
+  )
+  const [externalOpen, setExternalOpen] = useState(
+    () => sessionStorage.getItem('montageSec:external') !== '0',
+  )
+  const [clipsOpen, setClipsOpen] = useState(
+    () => sessionStorage.getItem('montageSec:clips') !== '0',
+  )
+  const toggleSec = (
+    key: 'compose' | 'external' | 'clips',
+    open: boolean,
+    setOpen: (v: boolean) => void,
+  ) => {
+    const next = !open
+    sessionStorage.setItem(`montageSec:${key}`, next ? '1' : '0')
+    setOpen(next)
+  }
   // External round-trip: copy the prompt, run it outside, paste the reply back.
   const [replyText, setReplyText] = useState('')
   const [composeReport, setComposeReport] = useState<ComposeReport | null>(null)
   const [analyzeBusy, setAnalyzeBusy] = useState(false)
   const [copyingPrompt, setCopyingPrompt] = useState(false)
   const audioRef = useRef<HTMLAudioElement>(null)
-  const previewRef = useRef<HTMLVideoElement>(null)
+  /** Two stacked <video> elements for seamless clip transitions: while one shows
+   *  the active clip, the other (hidden) preloads the NEXT clip with its src
+   *  loaded and seeked to the entry point, so swapping at a clip boundary never
+   *  flashes black (a single <video> goes blank while it loads the new src). */
+  const vidARef = useRef<HTMLVideoElement>(null)
+  const vidBRef = useRef<HTMLVideoElement>(null)
+  /** which video is visible — state for the className, ref for the RAF tick */
+  const [activeVidIdx, setActiveVidIdx] = useState(0)
+  const activeVidIdxRef = useRef(0)
+  /** the clip src each video has loaded (vsrc), or null — cheap "right clip?" check */
+  const vidLoadedRef = useRef<[string | null, string | null]>([null, null])
+  /** a clip swap waiting for the inactive video to decode its first frame */
+  const pendingSwapRef = useRef<{ vsrc: string } | null>(null)
   /** separate clip-audio element (preview.mp3) — the preview video is mute, so
    * the clip's sound is played and gain-controlled through this element */
   const clipAudioRef = useRef<HTMLAudioElement>(null)
@@ -243,6 +291,28 @@ export default function MontagePage({ pid }: { pid: string }) {
   const popRef = useRef<HTMLDivElement>(null)
   /** viewport x (px) where the playhead should stay after a zoom change */
   const zoomAnchor = useRef<number | null>(null)
+  // ---- playhead decoupled from React state ----
+  /** single source of truth for the playhead time, advanced every RAF frame */
+  const playheadRef = useRef(0)
+  /** mirrors of state read inside the RAF tick, so its closure never goes stale */
+  const pxPerSecRef = useRef(pxPerSec)
+  const followRef = useRef(followPlayhead)
+  /** latest preview-sync fn; the RAF tick calls this every frame imperatively
+   *  (no setState) so clip switches + play/pause land within one frame */
+  const syncPreviewRef = useRef<(t: number) => void>(() => {})
+  /** last size seen by the ResizeObserver, to dedupe no-op resize callbacks */
+  const lastSizeRef = useRef<{ w: number; h: number } | null>(previewSize)
+  // DOM nodes of the 4 playhead-driven visuals — written directly from the RAF
+  // tick instead of via React state, so they update at 60fps with zero commits.
+  const tbTimeRef = useRef<HTMLSpanElement>(null)
+  const popTimeRef = useRef<HTMLSpanElement>(null)
+  const popSliderRef = useRef<HTMLInputElement>(null)
+  const playheadLineRef = useRef<HTMLDivElement>(null)
+  // Mirror state into refs during render so the RAF tick (a long-lived closure)
+  // always reads the latest values without having to be rebuilt every frame.
+  pxPerSecRef.current = pxPerSec
+  followRef.current = followPlayhead
+  activeVidIdxRef.current = activeVidIdx
 
   // Routes the preview <video> through a Web Audio GainNode so per-clip gains
   // (including boosts above 0 dB) are audible in the montage preview.
@@ -254,22 +324,22 @@ export default function MontagePage({ pid }: { pid: string }) {
       if (nz === pxPerSec) return
       const el = scrollRef.current
       if (el) {
-        const viewX = playhead * pxPerSec - el.scrollLeft
+        const viewX = playheadRef.current * pxPerSec - el.scrollLeft
         // keep the playhead where it is on screen; if it's off-screen, bring it to the centre
         zoomAnchor.current = viewX >= 0 && viewX <= el.clientWidth ? viewX : el.clientWidth / 2
       }
       setPxPerSec(nz)
     },
-    [pxPerSec, playhead],
+    [pxPerSec],
   )
 
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (el && zoomAnchor.current != null) {
-      el.scrollLeft = Math.max(0, playhead * pxPerSec - zoomAnchor.current)
+      el.scrollLeft = Math.max(0, playheadRef.current * pxPerSec - zoomAnchor.current)
       zoomAnchor.current = null
     }
-  }, [pxPerSec, playhead])
+  }, [pxPerSec])
 
   const refreshTimeline = useCallback(() => {
     api
@@ -325,8 +395,11 @@ export default function MontagePage({ pid }: { pid: string }) {
       setCompFps(p.composition_fps || 25)
       setCompW(p.composition_width || 1920)
       setCompH(p.composition_height || 1080)
-      // start expanded only when it can actually be used
-      setComposeOpen(p.composer_available && p.composer_provider !== 'mcp')
+      // start expanded only when it can actually be used — but once the user has
+      // chosen (a session value exists), leave it as they set it
+      if (sessionStorage.getItem('montageSec:compose') === null) {
+        setComposeOpen(p.composer_available && p.composer_provider !== 'mcp')
+      }
     }).catch(() => {})
     refreshTimeline()
   }, [pid, refreshTimeline, refreshVideos])
@@ -414,6 +487,15 @@ export default function MontagePage({ pid }: { pid: string }) {
     localStorage.setItem('montageShowAiRanges', showAiRanges ? '1' : '0')
   }, [showAiRanges])
   useEffect(() => {
+    localStorage.setItem('montagePreviewLowRes', previewLowRes ? '1' : '0')
+  }, [previewLowRes])
+  useEffect(() => {
+    localStorage.setItem('montageClipAudio', clipAudioOn ? '1' : '0')
+  }, [clipAudioOn])
+  useEffect(() => {
+    localStorage.setItem('montageFollowPlayhead', followPlayhead ? '1' : '0')
+  }, [followPlayhead])
+  useEffect(() => {
     if (popPos) sessionStorage.setItem('montagePreviewPos', JSON.stringify(popPos))
   }, [popPos])
   useEffect(() => {
@@ -423,16 +505,22 @@ export default function MontagePage({ pid }: { pid: string }) {
   // The popup uses the browser's native resize:both corner handle, which changes
   // the element but not React state — so a re-render would snap it back. Watch
   // the box and capture size into state (debounced) so it survives remounts.
+  // The initial fire and any no-op layout shifts are deduped against lastSizeRef,
+  // so playback (which never resizes the popup) can't trigger re-renders from here.
   useEffect(() => {
     if (!previewOpen) return
     const el = popRef.current
     if (!el) return
+    lastSizeRef.current = { w: el.offsetWidth, h: el.offsetHeight }
     let t: number | undefined
     const ro = new ResizeObserver((entries) => {
       // offsetWidth/Height are border-box integers — matches the width/height
       // style under box-sizing: border-box, so restore is exact (no border drift).
-      const el = entries[0].target as HTMLElement
-      const next = { w: el.offsetWidth, h: el.offsetHeight }
+      const tgt = entries[0].target as HTMLElement
+      const next = { w: tgt.offsetWidth, h: tgt.offsetHeight }
+      const last = lastSizeRef.current
+      if (last && last.w === next.w && last.h === next.h) return // no-op resize
+      lastSizeRef.current = next
       setPreviewSize(next)
       window.clearTimeout(t)
       t = window.setTimeout(() => sessionStorage.setItem('montagePreviewSize', JSON.stringify(next)), 200)
@@ -651,14 +739,176 @@ export default function MontagePage({ pid }: { pid: string }) {
     [tracks],
   )
 
+  /** Paint the playhead to its 4 DOM consumers directly (no React commit).
+   *  Stable — reads only refs — so it never needs to be in a dependency array. */
+  const paintPlayhead = useCallback((t: number) => {
+    playheadRef.current = t
+    if (tbTimeRef.current) tbTimeRef.current.textContent = fmtTime(t)
+    if (popTimeRef.current) popTimeRef.current.textContent = `preview · ${fmtTime(t)}`
+    // Don't fight the user while they drag the popup slider.
+    const sl = popSliderRef.current
+    if (sl && document.activeElement !== sl) sl.value = String(t)
+    if (playheadLineRef.current)
+      playheadLineRef.current.style.left = `${HEADER_W + t * pxPerSecRef.current}px`
+  }, [])
+
+  /** Sync the preview <video> + clip <audio> to the clip at time `t`. Called every
+   *  RAF frame (imperatively — no setState) so clip switches and play/pause land
+   *  within one frame, with no React re-render. Also called from seek() and once
+   *  per edit (see the effect below) so paused scrubbing and track edits follow.
+   *  Recreated when its inputs change; the RAF tick always calls the latest copy
+   *  via syncPreviewRef. */
+  const syncPreview = useCallback(
+    (t: number) => {
+      const master = audioRef.current
+      const ca = clipAudioRef.current
+      const playing = !!master && !master.paused
+      const ai = activeVidIdxRef.current
+      const active = ai === 0 ? vidARef.current : vidBRef.current
+      const inactive = ai === 0 ? vidBRef.current : vidARef.current
+      if (!active) return
+
+      const clip = clipAt(t)
+      if (!clip) {
+        // No clip under the playhead: stop everything, clear any pending swap.
+        if (!active.paused) active.pause()
+        if (inactive && !inactive.paused) inactive.pause()
+        if (ca && !ca.paused) ca.pause()
+        pendingSwapRef.current = null
+        return
+      }
+
+      const vsrc = previewLowRes ? media.preview(pid, clip.video_id) : media.video(pid, clip.video_id)
+      const asrc = media.audio(pid, clip.video_id)
+      const speed = clip.speed || 1
+      const want = clip.source_in + (t - clip.timeline_start) * speed
+      const seekIfDrift = (el: HTMLMediaElement) => {
+        if (!playing || Math.abs(el.currentTime - want) > 0.5 * Math.max(1, speed)) el.currentTime = want
+        if (el.playbackRate !== speed) el.playbackRate = speed
+      }
+
+      // Resolve a pending swap once the idle video has decoded a frame. This is
+      // what makes transitions seamless: by the time we cross a boundary the next
+      // clip is already loaded in the idle video, so we just flip visibility.
+      const ps = pendingSwapRef.current
+      if (ps && inactive && inactive.readyState >= 2 && inactive.src.endsWith(ps.vsrc)) {
+        pendingSwapRef.current = null
+        seekIfDrift(inactive)
+        inactive.muted = true
+        const newIdx = 1 - ai
+        if (playing && inactive.paused) inactive.play().catch(() => {})
+        if (!playing && !inactive.paused) inactive.pause()
+        if (!active.paused) active.pause() // old active stops showing
+        activeVidIdxRef.current = newIdx
+        vidLoadedRef.current[newIdx] = ps.vsrc
+        // Flip visibility via the DOM right now — waiting for the React commit
+        // would show the old clip for one more frame.
+        if (vidARef.current) vidARef.current.classList.toggle('on', newIdx === 0)
+        if (vidBRef.current) vidBRef.current.classList.toggle('on', newIdx === 1)
+        setActiveVidIdx(newIdx) // keep React state in sync (no-op visually)
+      }
+
+      // Re-read after a possible swap.
+      const ai2 = activeVidIdxRef.current
+      const active2 = ai2 === 0 ? vidARef.current : vidBRef.current
+      const inactive2 = ai2 === 0 ? vidBRef.current : vidARef.current
+      if (!active2) return
+
+      // Keep the active video on the right clip + drift-correct it.
+      if (vidLoadedRef.current[ai2] === vsrc) {
+        seekIfDrift(active2)
+        active2.muted = true
+        if (playing && active2.paused) active2.play().catch(() => {})
+        if (!playing && !active2.paused) active2.pause()
+      } else if (inactive2) {
+        // Active has the wrong clip (we crossed into a new one not preloaded yet):
+        // load it into the idle video and arm a pending swap, resolved above once it
+        // has decoded a frame. Meanwhile keep showing the old clip's last frame.
+        if (vidLoadedRef.current[1 - ai2] !== vsrc) {
+          inactive2.src = vsrc
+          vidLoadedRef.current[1 - ai2] = vsrc
+        }
+        inactive2.currentTime = want
+        inactive2.playbackRate = speed
+        inactive2.muted = true
+        pendingSwapRef.current = { vsrc }
+      }
+
+      // Preload the NEXT clip into whichever video is idle, so the next boundary
+      // is seamless too — but only when there's no pending swap competing for it.
+      if (!pendingSwapRef.current && inactive2 && vidLoadedRef.current[ai2] === vsrc) {
+        let nextStart = Infinity
+        for (const track of tracks)
+          for (const c of track.clips)
+            if (c.timeline_start > t && c.timeline_start < nextStart) nextStart = c.timeline_start
+        if (isFinite(nextStart) && nextStart - t <= PRELOAD_LOOKAHEAD) {
+          const nextClip = clipAt(nextStart + 0.001)
+          if (nextClip) {
+            const nsrc = previewLowRes ? media.preview(pid, nextClip.video_id) : media.video(pid, nextClip.video_id)
+            if (vidLoadedRef.current[1 - ai2] !== nsrc) {
+              inactive2.src = nsrc
+              vidLoadedRef.current[1 - ai2] = nsrc
+              inactive2.currentTime = nextClip.source_in
+              inactive2.playbackRate = nextClip.speed || 1
+              inactive2.muted = true
+            }
+          }
+        }
+      }
+
+      // Clip audio (single element — its src switch isn't visible, so no buffer).
+      if (ca && clipAudioOn) {
+        if (!ca.src.endsWith(asrc)) {
+          ca.src = asrc
+          ca.currentTime = want
+        } else if (!playing || Math.abs(ca.currentTime - want) > 0.5 * Math.max(1, speed)) {
+          ca.currentTime = want
+        }
+        if (ca.playbackRate !== speed) ca.playbackRate = speed
+        const tr = tracks.find((tr) => tr.clips.some((c) => c.id === clip.id))
+        ca.muted = !!tr?.audio_muted
+        bindPreviewGain(ca)
+        const finalDb = (normalizeAudio ? clip.norm_gain_db || 0 : 0) + (clip.audio_gain_db || 0)
+        setPreviewGain((tr?.audio_volume ?? 1) * Math.pow(10, finalDb / 20))
+        if (playing && ca.paused) ca.play().catch(() => {})
+        if (!playing && !ca.paused) ca.pause()
+      } else if (ca) {
+        if (!ca.paused) ca.pause()
+        if (ca.src) {
+          ca.removeAttribute('src')
+          ca.load()
+        }
+      }
+    },
+    [clipAt, pid, previewLowRes, clipAudioOn, tracks, normalizeAudio, bindPreviewGain, setPreviewGain],
+  )
+  syncPreviewRef.current = syncPreview
+
   // The <audio> element only mounts once the song has loaded, so this must
   // re-run on `song` — with [] it would bind before the element exists.
+  // The tick advances the playhead at ~60fps but does NOT call setState: it paints
+  // the 4 DOM consumers directly and syncs the <video>/<audio> imperatively via
+  // syncPreviewRef. Play/pause of those elements is driven by the master audio's
+  // own play/pause events below, so stopping the song stops them instantly.
   useEffect(() => {
     const el = audioRef.current
     if (!el) return
     let raf = 0
     const tick = () => {
-      setPlayhead(el.currentTime)
+      const t = el.currentTime
+      paintPlayhead(t)
+      syncPreviewRef.current(t) // follow the clip at t (src switch, seek, gain, play/pause)
+
+      // Auto-scroll the timeline to keep the playhead in view during playback.
+      if (followRef.current) {
+        const sc = scrollRef.current
+        if (sc) {
+          const x = HEADER_W + t * pxPerSecRef.current
+          if (x < sc.scrollLeft + 40) sc.scrollLeft = Math.max(0, x - 40)
+          else if (x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = x - sc.clientWidth + 40
+        }
+      }
+
       raf = requestAnimationFrame(tick)
     }
     const onPlay = () => {
@@ -668,6 +918,12 @@ export default function MontagePage({ pid }: { pid: string }) {
     const onPause = () => {
       setPlaying(false)
       cancelAnimationFrame(raf)
+      // Stop the preview elements immediately — the tick that used to pause them
+      // per-frame no longer runs once the master audio is paused.
+      const ca = clipAudioRef.current
+      if (vidARef.current && !vidARef.current.paused) vidARef.current.pause()
+      if (vidBRef.current && !vidBRef.current.paused) vidBRef.current.pause()
+      if (ca && !ca.paused) ca.pause()
     }
     el.addEventListener('play', onPlay)
     el.addEventListener('pause', onPause)
@@ -677,7 +933,7 @@ export default function MontagePage({ pid }: { pid: string }) {
       el.removeEventListener('pause', onPause)
       cancelAnimationFrame(raf)
     }
-  }, [song])
+  }, [song, paintPlayhead])
 
   // Apply the song's mute/volume to its <audio> element for the preview mix.
   useEffect(() => {
@@ -722,19 +978,25 @@ export default function MontagePage({ pid }: { pid: string }) {
       // blocked by autoplay policy. Once started here both elements are unlocked
       // and the effect can drive clip switches.
       resumePreviewGain() // unlock the Web Audio context in this gesture
-      const pv = previewRef.current
+      // Play the clip directly on the active video within the user gesture
+      // (autoplay unlock). syncPreview takes over from the next RAF tick.
+      const ai = activeVidIdxRef.current
+      const pv = ai === 0 ? vidARef.current : vidBRef.current
       const ca = clipAudioRef.current
-      const clip = clipAt(playhead)
+      const clip = clipAt(playheadRef.current)
       if (pv && clip) {
         const vsrc = previewLowRes ? media.preview(pid, clip.video_id) : media.video(pid, clip.video_id)
         const asrc = media.audio(pid, clip.video_id)
         const speed = clip.speed || 1
-        const want = clip.source_in + (playhead - clip.timeline_start) * speed
-        if (!pv.src.endsWith(vsrc)) pv.src = vsrc
+        const want = clip.source_in + (playheadRef.current - clip.timeline_start) * speed
+        if (vidLoadedRef.current[ai] !== vsrc || !pv.src.endsWith(vsrc)) {
+          pv.src = vsrc
+          vidLoadedRef.current[ai] = vsrc
+        }
         pv.currentTime = want
         pv.playbackRate = speed
         pv.muted = true // the video is mute; the clip's sound comes from `ca`
-        if (ca) {
+        if (ca && clipAudioOn) {
           if (!ca.src.endsWith(asrc)) ca.src = asrc
           ca.currentTime = want
           ca.playbackRate = speed
@@ -752,61 +1014,28 @@ export default function MontagePage({ pid }: { pid: string }) {
     }
   }
 
+  // Re-sync the preview when something OTHER than the playhead it depends on
+  // changes (a track edit, undo/redo, a quality toggle, the popup re-opening) —
+  // this covers the paused case, where the RAF tick isn't running. While playing,
+  // the tick re-syncs every frame anyway, so this just fires once per edit.
   useEffect(() => {
-    const pv = previewRef.current
-    const ca = clipAudioRef.current
-    if (!pv) return
-    const clip = clipAt(playhead)
-    void previewOpen // re-sync the <video>/<audio> right after the popup (re)mounts
-    if (!clip) {
-      pv.pause()
-      if (ca) ca.pause()
-      pv.removeAttribute('src')
-      pv.load()
-      if (ca) {
-        ca.removeAttribute('src')
-        ca.load()
-      }
-      return
+    // When the popup (re)opens the <video>s are fresh elements — forget which
+    // clip each had loaded so syncPreview reloads instead of trusting stale srcs.
+    if (previewOpen) {
+      vidLoadedRef.current = [null, null]
+      pendingSwapRef.current = null
     }
-    const vsrc = previewLowRes ? media.preview(pid, clip.video_id) : media.video(pid, clip.video_id)
-    const asrc = media.audio(pid, clip.video_id)
-    const speed = clip.speed || 1
-    const want = clip.source_in + (playhead - clip.timeline_start) * speed
-    const playing = audioRef.current && !audioRef.current.paused
-    // While playing, tolerate small drift so we don't fight the element's own playback.
-    // While paused (scrubbing / frame-stepping), seek to the exact frame so it follows.
-    const follow = (el: HTMLMediaElement, src: string) => {
-      if (!el.src.endsWith(src)) {
-        el.src = src
-        el.currentTime = want
-      } else if (!playing || Math.abs(el.currentTime - want) > 0.5 * Math.max(1, speed)) {
-        el.currentTime = want
-      }
-      if (el.playbackRate !== speed) el.playbackRate = speed
-    }
-    follow(pv, vsrc)
-    pv.muted = true // the video is mute; the clip's sound comes from `ca`
-    // Clip audio = the playing clip's track settings (mute) plus the clip's own
-    // gain (normalisation gain when on + user offset), routed through a Web Audio
-    // GainNode so boosts above 0 dB are audible. The song plays alongside.
-    if (ca) {
-      follow(ca, asrc)
-      const tr = tracks.find((t) => t.clips.some((c) => c.id === clip.id))
-      ca.muted = !!(tr?.audio_muted)
-      bindPreviewGain(ca)
-      const finalDb = (normalizeAudio ? clip.norm_gain_db || 0 : 0) + (clip.audio_gain_db || 0)
-      setPreviewGain((tr?.audio_volume ?? 1) * Math.pow(10, finalDb / 20))
-    }
-    if (playing && pv.paused) pv.play().catch(() => {})
-    if (playing && ca && ca.paused) ca.play().catch(() => {})
-    if (!playing && !pv.paused) pv.pause()
-    if (!playing && ca && !ca.paused) ca.pause()
-  }, [playhead, clipAt, pid, previewOpen, previewLowRes, tracks, normalizeAudio, bindPreviewGain, setPreviewGain])
+    syncPreviewRef.current(playheadRef.current)
+  }, [syncPreview, previewOpen])
 
   const seek = (t: number) => {
-    if (audioRef.current) audioRef.current.currentTime = Math.max(0, t)
-    setPlayhead(Math.max(0, t))
+    const clamped = Math.max(0, t)
+    if (audioRef.current) audioRef.current.currentTime = clamped
+    playheadRef.current = clamped
+    paintPlayhead(clamped)
+    // Re-sync immediately: handles clip switches and exact-frame seeks while
+    // paused (the RAF tick only runs while playing).
+    syncPreview(clamped)
   }
 
   // Jump the playhead to the first placed clip of `videoId` (earliest
@@ -872,13 +1101,13 @@ export default function MontagePage({ pid }: { pid: string }) {
           scrollRef.current?.scrollBy({ left: dir * 120 })
         } else {
           const frame = 1 / Math.max(1, compFps)
-          seek(playhead + dir * frame)
+          seek(playheadRef.current + dir * frame)
         }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedClip, pid, refreshTimeline, ctx, clipCtx, gapCtx, detailId, playhead, compFps, tracks, canUndo, canRedo, doUndo, doRedo])
+  }, [selectedClip, pid, refreshTimeline, ctx, clipCtx, gapCtx, detailId, compFps, tracks, canUndo, canRedo, doUndo, doRedo])
 
   // ---- bin context menu ----
   const openCtxMenu = (videoId: number) => (e: React.MouseEvent) => {
@@ -923,7 +1152,7 @@ export default function MontagePage({ pid }: { pid: string }) {
       .addClip(pid, {
         track_id: track.id,
         video_id: v.id,
-        timeline_start: snapTime(playhead, { duration: tOut - tIn }),
+        timeline_start: snapTime(playheadRef.current, { duration: tOut - tIn }),
         source_in: tIn,
         source_out: tOut,
       })
@@ -1155,9 +1384,17 @@ export default function MontagePage({ pid }: { pid: string }) {
 
   return (
     <div className="montage-layout">
-      <div className={`bin bin-view-${binView}`} style={{ width: binWidth }}>
+      <div
+        className={`bin bin-view-${binView}${clipsOpen ? '' : ' clips-collapsed'}`}
+        style={{ width: binWidth }}
+      >
         <div className="compose-panel">
-          <div className="compose-head" onClick={() => setComposeOpen((v) => !v)}>
+          <div
+            className="compose-head"
+            onClick={() => toggleSec('compose', composeOpen, setComposeOpen)}
+            title={composeOpen ? 'Collapse' : 'Expand'}
+          >
+            <span className="hint">{composeOpen ? '▾' : '▸'}</span>
             <span className="compose-title">
               ✨ Auto-compose
               <span className={`chip ${composerAvailable && composerProvider !== 'mcp' ? 'ok' : ''}`}>
@@ -1177,7 +1414,6 @@ export default function MontagePage({ pid }: { pid: string }) {
                 OpenAI endpoint in <b>Settings → Composer provider</b> to compose from here.
               </p>
             </InfoTip>
-            <span className="hint">{composeOpen ? '▾' : '▸'}</span>
           </div>
           {composeOpen && (
             <>
@@ -1201,11 +1437,20 @@ export default function MontagePage({ pid }: { pid: string }) {
               >
                 {composing ? 'Composing…' : 'Compose'}
               </button>
-
-              <div className="compose-divider" />
+              {/* External response is nested under Auto-compose so a single
+                collapse folds both away. It keeps its own toggle so you can
+                still hide just this part when the panel is open. */}
               <div className="compose-external">
                 <div className="compose-external-head">
-                  <span className="compose-external-title">External response</span>
+                  <button
+                    type="button"
+                    className="section-collapse-toggle"
+                    onClick={() => toggleSec('external', externalOpen, setExternalOpen)}
+                    title={externalOpen ? 'Collapse' : 'Expand'}
+                  >
+                    <span className="hint">{externalOpen ? '▾' : '▸'}</span>
+                    <span className="compose-external-title">External response</span>
+                  </button>
                   <button
                     className="tb-btn"
                     onClick={copyPrompt}
@@ -1215,57 +1460,61 @@ export default function MontagePage({ pid }: { pid: string }) {
                     {copyingPrompt ? 'Copying…' : 'Copy prompt'}
                   </button>
                 </div>
-                <textarea
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  placeholder={'Paste the model\'s JSON reply — {"summary":…, "actions":[…]} — or just the actions array'}
-                  rows={3}
-                />
-                <div className="compose-external-actions">
-                  <button
-                    className="tb-btn"
-                    onClick={analyzeReply}
-                    disabled={analyzeBusy || !replyText.trim()}
-                    title="Validate the pasted reply without changing the timeline"
-                  >
-                    {analyzeBusy ? 'Analyzing…' : 'Analyze'}
-                  </button>
-                  <button
-                    className="primary"
-                    onClick={applyReply}
-                    disabled={composing || !replyText.trim()}
-                  >
-                    {composing ? 'Applying…' : 'Apply'}
-                  </button>
-                </div>
-                {composeReport && (
-                  <div
-                    className={`compose-report ${
-                      composeReport.rejected.length || composeReport.warnings.length ? 'warn' : 'ok'
-                    }`}
-                  >
-                    <div className="compose-report-summary">
-                      {composeReport.rejected.length || composeReport.warnings.length
-                        ? `⚠ ${composeReport.would_apply}/${composeReport.action_count} would apply · ${composeReport.rejected.length} rejected · ${composeReport.warnings.length} warning(s)`
-                        : `✓ clean — ${composeReport.would_apply} action(s) would apply · ${composeReport.result.clips} clip(s) on ${composeReport.result.tracks} track(s), ends at ${fmtTime(composeReport.result.ends_at)}`}
+                {externalOpen && (
+                  <>
+                    <textarea
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder={'Paste the model\'s JSON reply — {"summary":…, "actions":[…]} — or just the actions array'}
+                      rows={3}
+                    />
+                    <div className="compose-external-actions">
+                      <button
+                        className="tb-btn"
+                        onClick={analyzeReply}
+                        disabled={analyzeBusy || !replyText.trim()}
+                        title="Validate the pasted reply without changing the timeline"
+                      >
+                        {analyzeBusy ? 'Analyzing…' : 'Analyze'}
+                      </button>
+                      <button
+                        className="primary"
+                        onClick={applyReply}
+                        disabled={composing || !replyText.trim()}
+                      >
+                        {composing ? 'Applying…' : 'Apply'}
+                      </button>
                     </div>
-                    {composeReport.rejected.length > 0 && (
-                      <ul className="compose-report-list">
-                        {composeReport.rejected.map((r, i) => (
-                          <li key={i}>
-                            <b>#{r.index}</b> {r.action}: {r.reason}
-                          </li>
-                        ))}
-                      </ul>
+                    {composeReport && (
+                      <div
+                        className={`compose-report ${
+                          composeReport.rejected.length || composeReport.warnings.length ? 'warn' : 'ok'
+                        }`}
+                      >
+                        <div className="compose-report-summary">
+                          {composeReport.rejected.length || composeReport.warnings.length
+                            ? `⚠ ${composeReport.would_apply}/${composeReport.action_count} would apply · ${composeReport.rejected.length} rejected · ${composeReport.warnings.length} warning(s)`
+                            : `✓ clean — ${composeReport.would_apply} action(s) would apply · ${composeReport.result.clips} clip(s) on ${composeReport.result.tracks} track(s), ends at ${fmtTime(composeReport.result.ends_at)}`}
+                        </div>
+                        {composeReport.rejected.length > 0 && (
+                          <ul className="compose-report-list">
+                            {composeReport.rejected.map((r, i) => (
+                              <li key={i}>
+                                <b>#{r.index}</b> {r.action}: {r.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {composeReport.warnings.length > 0 && (
+                          <ul className="compose-report-list">
+                            {composeReport.warnings.map((w, i) => (
+                              <li key={i}>{w}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     )}
-                    {composeReport.warnings.length > 0 && (
-                      <ul className="compose-report-list">
-                        {composeReport.warnings.map((w, i) => (
-                          <li key={i}>{w}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                  </>
                 )}
               </div>
             </>
@@ -1273,14 +1522,22 @@ export default function MontagePage({ pid }: { pid: string }) {
           {composeResult && <div className="hint">{composeResult}</div>}
         </div>
         <div className="bin-head">
-          <span className="bin-title">
-            Clips <span className="hint">{binVideos.length}</span>
-            {usedInBin > 0 && (
-              <span className="hint bin-used-count" title="clips already placed on the timeline">
-                · {usedInBin} on timeline
-              </span>
-            )}
-          </span>
+          <button
+            type="button"
+            className="section-collapse-toggle bin-title-toggle"
+            onClick={() => toggleSec('clips', clipsOpen, setClipsOpen)}
+            title={clipsOpen ? 'Collapse' : 'Expand'}
+          >
+            <span className="hint">{clipsOpen ? '▾' : '▸'}</span>
+            <span className="bin-title">
+              Clips <span className="hint">{binVideos.length}</span>
+              {usedInBin > 0 && (
+                <span className="hint bin-used-count" title="clips already placed on the timeline">
+                  · {usedInBin} on timeline
+                </span>
+              )}
+            </span>
+          </button>
           <select
             className="bin-sort"
             value={binSort}
@@ -1432,7 +1689,7 @@ export default function MontagePage({ pid }: { pid: string }) {
           })}
         </div>
         {binVideos.length === 0 && kept.length > 0 && (
-          <div className="hint" style={{ textAlign: 'center', padding: 12 }}>
+          <div className="hint bin-empty" style={{ textAlign: 'center', padding: 12 }}>
             no clips match the filter
           </div>
         )}
@@ -1545,7 +1802,7 @@ export default function MontagePage({ pid }: { pid: string }) {
               {playing ? <IcPause /> : <IcPlay />}
             </button>
           </div>
-          <span className="tb-time">{fmtTime(playhead)}</span>
+          <span className="tb-time" ref={tbTimeRef}>{fmtTime(0)}</span>
           <span className="tb-sep" />
           <button
             className={`tb-btn tb-toggle${previewOpen ? ' active' : ''}`}
@@ -1593,30 +1850,51 @@ export default function MontagePage({ pid }: { pid: string }) {
             }}
           >
             <div className="preview-pop-head" onPointerDown={startPopDrag}>
-              <span>preview · {fmtTime(playhead)}</span>
+              <span ref={popTimeRef}>preview · {fmtTime(0)}</span>
               <span style={{ display: 'flex', gap: 4 }}>
                 <button
-                  className="small"
+                  className={`small tb-toggle${previewLowRes ? ' active' : ''}`}
+                  aria-pressed={previewLowRes}
                   onClick={() => setPreviewLowRes((v) => !v)}
                   title={previewLowRes ? 'low-res proxy (smooth) — click for full quality' : 'full quality — click for smooth low-res'}
                 >
                   {previewLowRes ? 'SD' : 'HD'}
                 </button>
+                <button
+                  className={`small tb-toggle${clipAudioOn ? ' active' : ''}`}
+                  aria-pressed={clipAudioOn}
+                  onClick={() => setClipAudioOn((v) => !v)}
+                  title={clipAudioOn ? 'clip audio on — click to mute clip audio (song keeps playing) for the smoothest preview' : 'clip audio off — click to enable clip audio'}
+                >
+                  {clipAudioOn ? <IcVolumeOn /> : <IcVolumeOff />}
+                </button>
+                <button
+                  className={`small tb-toggle${followPlayhead ? ' active' : ''}`}
+                  aria-pressed={followPlayhead}
+                  onClick={() => setFollowPlayhead((v) => !v)}
+                  title="auto-scroll the timeline to keep the playhead visible during playback"
+                >
+                  <IcPin />
+                </button>
                 <button className="small" onClick={() => setPreviewOpen(false)} title="close">✕</button>
               </span>
             </div>
-            <video ref={previewRef} playsInline />
+            <div className="preview-pop-stage">
+              <video ref={vidARef} playsInline muted className={activeVidIdx === 0 ? 'on' : ''} />
+              <video ref={vidBRef} playsInline muted className={activeVidIdx === 1 ? 'on' : ''} />
+            </div>
             <div className="preview-pop-controls">
               <button className="small" onClick={() => seek(0)} title="go to start">⏮</button>
               <button className="small" onClick={togglePlay} title="play/pause (Space)" disabled={!song}>
                 {playing ? '⏸' : '▶'}
               </button>
               <input
+                ref={popSliderRef}
                 type="range"
                 min={0}
                 max={duration}
                 step={0.1}
-                value={playhead}
+                defaultValue={0}
                 onChange={(e) => seek(Number(e.target.value))}
               />
             </div>
@@ -1986,7 +2264,7 @@ export default function MontagePage({ pid }: { pid: string }) {
             {snapEdge != null && (
               <div className="tl-snapline" style={{ left: HEADER_W + snapEdge * pxPerSec, top: RULER_H + TL_AUDIO_H }} />
             )}
-            <div className="tl-playhead" style={{ left: HEADER_W + playhead * pxPerSec }} />
+            <div className="tl-playhead" ref={playheadLineRef} style={{ left: HEADER_W }} />
           </div>
         </div>
 
@@ -2041,7 +2319,7 @@ export default function MontagePage({ pid }: { pid: string }) {
               <button className="ctx-item" onClick={() => placeAtPlayhead(v, 0, v.duration)}>
                 <span className="ctx-ic"><IcPlus /></span>
                 <span className="ctx-label">Place at playhead</span>
-                <span className="hint">{fmtTime(playhead)}</span>
+                <span className="hint">{fmtTime(playheadRef.current)}</span>
               </button>
               {v.ranges.map((r) => (
                 <button key={r.id} className="ctx-item" onClick={() => placeAtPlayhead(v, r.t_in, r.t_out)}>
@@ -2089,7 +2367,8 @@ export default function MontagePage({ pid }: { pid: string }) {
         const v = videoById.get(cclip.video_id)
         const speed = cclip.speed || 1
         const canSplit =
-          cclip.timeline_start + 0.05 < playhead && playhead < cclip.timeline_start + cclip.duration - 0.05
+          cclip.timeline_start + 0.05 < playheadRef.current &&
+          playheadRef.current < cclip.timeline_start + cclip.duration - 0.05
         const nearestBeat = snapPoints.length
           ? snapPoints.reduce((best, p) =>
               Math.abs(p - cclip.timeline_start) < Math.abs(best - cclip.timeline_start) ? p : best,
@@ -2147,13 +2426,13 @@ export default function MontagePage({ pid }: { pid: string }) {
                 disabled={!canSplit}
                 title={canSplit ? '' : 'move the playhead inside this clip'}
                 onClick={() => {
-                  api.splitClip(pid, cclip.id, playhead).then(refreshTimeline).catch((e) => setToast(e.message))
+                  api.splitClip(pid, cclip.id, playheadRef.current).then(refreshTimeline).catch((e) => setToast(e.message))
                   setClipCtx(null)
                 }}
               >
                 <span className="ctx-ic"><IcScissors /></span>
                 <span className="ctx-label">Split at playhead</span>
-                <span className="hint">{fmtTime(playhead)}</span>
+                <span className="hint">{fmtTime(playheadRef.current)}</span>
               </button>
               <button
                 className="ctx-item"

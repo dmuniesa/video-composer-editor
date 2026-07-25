@@ -3,7 +3,7 @@ import { api, media, fmtTime } from '../lib/api'
 import { useProjectEvents } from '../lib/sse'
 import type { SongInfo } from '../lib/types'
 import Waveform from '../components/Waveform'
-import { IcMic, IcRefresh, IcSparkles } from '../components/icons'
+import { IcFolder, IcMic, IcRefresh, IcSparkles } from '../components/icons'
 
 const SECTION_COLORS: Record<string, string> = {
   intro: '#4f8cff',
@@ -37,6 +37,21 @@ export default function MusicPage({ pid }: { pid: string }) {
   useProjectEvents(pid, (e) => {
     if (e.event === 'song') refresh()
   })
+
+  // Repoint the song at its moved/renamed file, keeping the analysis intact.
+  const relinkSong = async () => {
+    setError('')
+    try {
+      const r = await api.pickPath('audio', song?.path ?? '')
+      if (!r.ok) {
+        setError('Native file dialog unavailable — use the Setup page to repoint the song.')
+        return
+      }
+      if (r.path) api.relinkSong(pid, r.path).then(refresh).catch((e) => setError(e.message))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   // The wave-wrap sits behind the `if (!song) return` early returns, so on
   // first mount wrapRef.current is null and an empty-deps effect never
@@ -78,6 +93,13 @@ export default function MusicPage({ pid }: { pid: string }) {
         )}
         <span className="spacer" />
         <div className="tb-group">
+          <button
+            className="tb-btn"
+            title="Point the song at its moved/renamed file, keeping BPM, beats and sections"
+            onClick={relinkSong}
+          >
+            <IcFolder /> Repoint…
+          </button>
           <button
             className="tb-btn"
             title="Re-run beat detection and section segmentation"

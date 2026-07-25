@@ -25,6 +25,7 @@ function basename(p: string) {
 
 export default function SetupPage({ project, onChanged }: Props) {
   const [pickingSong, setPickingSong] = useState(false)
+  const [relinkingSong, setRelinkingSong] = useState(false)
   const [addingSource, setAddingSource] = useState(false)
   const [relinking, setRelinking] = useState<Source | null>(null)
   const [error, setError] = useState('')
@@ -125,6 +126,19 @@ export default function SetupPage({ project, onChanged }: Props) {
       const r = await api.pickPath('audio', project.sources[0]?.path ?? project.video_dir)
       if (!r.ok) return setPickingSong(true)
       if (r.path) api.setSong(project.id, r.path).then(onChanged).catch((e) => setError(e.message))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  // Repoint the song at its moved/renamed file without losing the analysis
+  // (BPM, beats, sections). Native audio picker, with the in-app browser fallback.
+  const chooseRelinkSong = async () => {
+    setError('')
+    try {
+      const r = await api.pickPath('audio', song?.path ?? project.sources[0]?.path ?? project.video_dir)
+      if (!r.ok) return setRelinkingSong(true)
+      if (r.path) api.relinkSong(project.id, r.path).then(onChanged).catch((e) => setError(e.message))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -472,10 +486,30 @@ export default function SetupPage({ project, onChanged }: Props) {
               api.setSong(project.id, path).then(onChanged).catch((e) => setError(e.message))
             }}
           />
+        ) : relinkingSong ? (
+          <FileBrowser
+            mode="audio"
+            initialPath={song?.path ?? project.sources[0]?.path ?? project.video_dir}
+            onPick={(path) => {
+              setRelinkingSong(false)
+              api.relinkSong(project.id, path).then(onChanged).catch((e) => setError(e.message))
+            }}
+          />
         ) : (
-          <button className="btn-ic" onClick={chooseSong}>
-            <IcMusic /> {project.song_path ? 'Change song' : 'Choose song…'}
-          </button>
+          <div className="song-actions">
+            <button className="btn-ic" onClick={chooseSong}>
+              <IcMusic /> {project.song_path ? 'Change song' : 'Choose song…'}
+            </button>
+            {project.song_path && (
+              <button
+                className="btn-ic"
+                title="Point the song at its moved/renamed file, keeping BPM, beats and sections"
+                onClick={chooseRelinkSong}
+              >
+                <IcRefresh /> Repoint…
+              </button>
+            )}
+          </div>
         )}
       </div>
 
