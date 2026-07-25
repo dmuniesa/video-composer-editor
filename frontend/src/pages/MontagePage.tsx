@@ -299,7 +299,7 @@ export default function MontagePage({ pid }: { pid: string }) {
   const followRef = useRef(followPlayhead)
   /** latest preview-sync fn; the RAF tick calls this every frame imperatively
    *  (no setState) so clip switches + play/pause land within one frame */
-  const syncPreviewRef = useRef<(t: number) => void>(() => {})
+  const syncPreviewRef = useRef<(t: number, immediate?: boolean) => void>(() => {})
   /** last size seen by the ResizeObserver, to dedupe no-op resize callbacks */
   const lastSizeRef = useRef<{ w: number; h: number } | null>(previewSize)
   // DOM nodes of the 4 playhead-driven visuals — written directly from the RAF
@@ -759,7 +759,7 @@ export default function MontagePage({ pid }: { pid: string }) {
    *  Recreated when its inputs change; the RAF tick always calls the latest copy
    *  via syncPreviewRef. */
   const syncPreview = useCallback(
-    (t: number) => {
+    (t: number, immediate = false) => {
       const master = audioRef.current
       const ca = clipAudioRef.current
       const playing = !!master && !master.paused
@@ -770,11 +770,19 @@ export default function MontagePage({ pid }: { pid: string }) {
 
       const clip = clipAt(t)
       if (!clip) {
-        // No clip under the playhead: stop everything, clear any pending swap.
-        if (!active.paused) active.pause()
-        if (inactive && !inactive.paused) inactive.pause()
-        if (ca && !ca.paused) ca.pause()
+        // No clip under the playhead: stop + clear both videos to black (a paused
+        // video keeps showing its last frame unless we tear down its src).
+        for (const v of [active, inactive]) {
+          if (!v) continue
+          if (!v.paused) v.pause()
+          if (v.src) {
+            v.removeAttribute('src')
+            v.load()
+          }
+        }
+        vidLoadedRef.current = [null, null]
         pendingSwapRef.current = null
+        if (ca && !ca.paused) ca.pause()
         return
       }
 
@@ -782,48 +790,59 @@ export default function MontagePage({ pid }: { pid: string }) {
       const asrc = media.audio(pid, clip.video_id)
       const speed = clip.speed || 1
       const want = clip.source_in + (t - clip.timeline_start) * speed
+      // While playing, tolerate small drift; while paused, always seek to the exact frame.
       const seekIfDrift = (el: HTMLMediaElement) => {
         if (!playing || Math.abs(el.currentTime - want) > 0.5 * Math.max(1, speed)) el.currentTime = want
         if (el.playbackRate !== speed) el.playbackRate = speed
       }
-
-      // Resolve a pending swap once the idle video has decoded a frame. This is
-      // what makes transitions seamless: by the time we cross a boundary the next
-      // clip is already loaded in the idle video, so we just flip visibility.
-      const ps = pendingSwapRef.current
-      if (ps && inactive && inactive.readyState >= 2 && inactive.src.endsWith(ps.vsrc)) {
-        pendingSwapRef.current = null
-        seekIfDrift(inactive)
-        inactive.muted = true
-        const newIdx = 1 - ai
-        if (playing && inactive.paused) inactive.play().catch(() => {})
-        if (!playing && !inactive.paused) inactive.pause()
-        if (!active.paused) active.pause() // old active stops showing
+      // Make `el` (the new active video, at index `newIdx`) visible and playing,
+      // pause the old one, and flip the CSS visibility synchronously via the DOM
+      // (waiting for the React commit would show the old clip for one more frame).
+      const showIdx = (newIdx: number, el: HTMLVideoElement, src: string) => {
+        seekIfDrift(el)
+        el.muted = true
+        if (playing && el.paused) el.play().catch(() => {})
+        if (!playing && !el.paused) el.pause()
+        const oldActive = newIdx === 0 ? vidBRef.current : vidARef.current
+        if (oldActive && !oldActive.paused) oldActive.pause()
         activeVidIdxRef.current = newIdx
-        vidLoadedRef.current[newIdx] = ps.vsrc
-        // Flip visibility via the DOM right now — waiting for the React commit
-        // would show the old clip for one more frame.
+        vidLoadedRef.current[newIdx] = src
         if (vidARef.current) vidARef.current.classList.toggle('on', newIdx === 0)
         if (vidBRef.current) vidBRef.current.classList.toggle('on', newIdx === 1)
         setActiveVidIdx(newIdx) // keep React state in sync (no-op visually)
       }
 
-      // Re-read after a possible swap.
+      // A seek targets a specific frame NOW, so it discards any deferred swap
+      // armed earlier (resolving a stale one would show the wrong clip).
+      if (immediate) pendingSwapRef.current = null
+      // Resolve a pending swap once the idle video has decoded a frame. This is
+      // what makes transitions seamless during playback: by the time we cross a
+      // boundary the next clip is already loaded in the idle video.
+      const ps = pendingSwapRef.current
+      if (!immediate && ps && inactive && inactive.readyState >= 2 && inactive.src.endsWith(ps.vsrc)) {
+        pendingSwapRef.current = null
+        showIdx(1 - ai, inactive, ps.vsrc)
+      }
+
       const ai2 = activeVidIdxRef.current
       const active2 = ai2 === 0 ? vidARef.current : vidBRef.current
       const inactive2 = ai2 === 0 ? vidBRef.current : vidARef.current
       if (!active2) return
 
-      // Keep the active video on the right clip + drift-correct it.
       if (vidLoadedRef.current[ai2] === vsrc) {
+        // Active already shows the right clip — drift-correct + play/pause.
         seekIfDrift(active2)
         active2.muted = true
         if (playing && active2.paused) active2.play().catch(() => {})
         if (!playing && !active2.paused) active2.pause()
-      } else if (inactive2) {
-        // Active has the wrong clip (we crossed into a new one not preloaded yet):
-        // load it into the idle video and arm a pending swap, resolved above once it
-        // has decoded a frame. Meanwhile keep showing the old clip's last frame.
+      } else if (inactive2 && vidLoadedRef.current[1 - ai2] === vsrc && inactive2.readyState >= 2) {
+        // The idle video already has this clip loaded + decoded — swap now. This
+        // is what makes a seek to a preloaded clip instant.
+        showIdx(1 - ai2, inactive2, vsrc)
+      } else if (inactive2 && !immediate) {
+        // Playback, clip not preloaded yet: load into the idle video and arm a
+        // pending swap (resolved on a later tick once decoded). Keeps showing the
+        // old clip's last frame meanwhile — better than a black flash.
         if (vidLoadedRef.current[1 - ai2] !== vsrc) {
           inactive2.src = vsrc
           vidLoadedRef.current[1 - ai2] = vsrc
@@ -832,11 +851,26 @@ export default function MontagePage({ pid }: { pid: string }) {
         inactive2.playbackRate = speed
         inactive2.muted = true
         pendingSwapRef.current = { vsrc }
+      } else {
+        // A seek (immediate) to a clip that isn't preloaded: load it straight into
+        // the active video. May flash black while it decodes, but shows the right
+        // frame at once — and crucially the RIGHT clip, not a stale one.
+        if (vidLoadedRef.current[ai2] !== vsrc) {
+          active2.src = vsrc
+          vidLoadedRef.current[ai2] = vsrc
+        }
+        active2.currentTime = want
+        active2.playbackRate = speed
+        active2.muted = true
+        if (playing && active2.paused) active2.play().catch(() => {})
+        if (!playing && !active2.paused) active2.pause()
       }
 
       // Preload the NEXT clip into whichever video is idle, so the next boundary
-      // is seamless too — but only when there's no pending swap competing for it.
-      if (!pendingSwapRef.current && inactive2 && vidLoadedRef.current[ai2] === vsrc) {
+      // is seamless too — but only when the active is settled and nothing competes.
+      const ai3 = activeVidIdxRef.current
+      const inactive3 = ai3 === 0 ? vidBRef.current : vidARef.current
+      if (!pendingSwapRef.current && inactive3 && vidLoadedRef.current[ai3] === vsrc) {
         let nextStart = Infinity
         for (const track of tracks)
           for (const c of track.clips)
@@ -845,12 +879,12 @@ export default function MontagePage({ pid }: { pid: string }) {
           const nextClip = clipAt(nextStart + 0.001)
           if (nextClip) {
             const nsrc = previewLowRes ? media.preview(pid, nextClip.video_id) : media.video(pid, nextClip.video_id)
-            if (vidLoadedRef.current[1 - ai2] !== nsrc) {
-              inactive2.src = nsrc
-              vidLoadedRef.current[1 - ai2] = nsrc
-              inactive2.currentTime = nextClip.source_in
-              inactive2.playbackRate = nextClip.speed || 1
-              inactive2.muted = true
+            if (vidLoadedRef.current[1 - ai3] !== nsrc) {
+              inactive3.src = nsrc
+              vidLoadedRef.current[1 - ai3] = nsrc
+              inactive3.currentTime = nextClip.source_in
+              inactive3.playbackRate = nextClip.speed || 1
+              inactive3.muted = true
             }
           }
         }
@@ -1025,7 +1059,7 @@ export default function MontagePage({ pid }: { pid: string }) {
       vidLoadedRef.current = [null, null]
       pendingSwapRef.current = null
     }
-    syncPreviewRef.current(playheadRef.current)
+    syncPreviewRef.current(playheadRef.current, true)
   }, [syncPreview, previewOpen])
 
   const seek = (t: number) => {
@@ -1033,9 +1067,9 @@ export default function MontagePage({ pid }: { pid: string }) {
     if (audioRef.current) audioRef.current.currentTime = clamped
     playheadRef.current = clamped
     paintPlayhead(clamped)
-    // Re-sync immediately: handles clip switches and exact-frame seeks while
-    // paused (the RAF tick only runs while playing).
-    syncPreview(clamped)
+    // immediate=true: load the right clip seeked to the exact frame NOW (no
+    // deferred swap), so a click on the timeline lands at once on the right frame.
+    syncPreview(clamped, true)
   }
 
   // Jump the playhead to the first placed clip of `videoId` (earliest
