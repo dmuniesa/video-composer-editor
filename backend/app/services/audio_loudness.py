@@ -13,14 +13,20 @@ frontend preview wiring)."""
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import db as dbm
 from ..models import TimelineClip, Video
+from . import frames
+
+log = logging.getLogger(__name__)
 
 # loudnorm prints its measurement as a multi-line JSON block on stderr; grab the
 # block that opens with "input_i" (the integrated loudness field).
@@ -79,7 +85,40 @@ def _clip_video_path(video: Video | None, video_dir: Path) -> Path | None:
     return base / video.rel_path
 
 
-def normalize_project(db: Session, video_dir: Path, target_lufs: float = -16.0) -> list[dict]:
+def _clip_measure_path(video: Video | None, video_dir: Path, raw_path: Path) -> Path:
+    """Best local file to measure a clip's loudness on.
+
+    Prefers the per-video ``preview.mp3`` derivative over the raw source: the
+    source often lives on a network share (UNC/SMB) where ffmpeg's loudnorm
+    times out (>120 s) just reading a large MOV's moov atom. ``preview.mp3`` is
+    the source's full audio extracted locally (see ``frames.make_clip_audio``),
+    so the clip's ``source_in``/``source_out`` map to identical offsets and the
+    integrated LUFS is within ~0.1 LU of measuring the raw file — well inside
+    EBU's ±1 LU tolerance.
+
+    If ``preview.mp3`` is absent it is generated on demand (one cheap audio-only
+    demux+encode, cached for next time); only when it can't be produced (e.g.
+    preview-audio extraction disabled, or no audio stream) do we fall back to the
+    raw source, which may still time out over a slow link."""
+    if video is None:
+        return raw_path
+    preview = dbm.cache_dir_for(video_dir) / video.cache_key / "preview.mp3"
+    if preview.is_file():
+        return preview
+    try:
+        generated = frames.make_clip_audio(raw_path, preview.parent)
+    except Exception as exc:  # noqa: BLE001 - measurement must still be attempted
+        log.debug("normalize: preview-audio generation failed for %s: %s", raw_path.name, exc)
+        generated = None
+    return generated or raw_path
+
+
+def normalize_project(
+    db: Session,
+    video_dir: Path,
+    target_lufs: float = -16.0,
+    on_progress: Callable[[int, int, TimelineClip], None] | None = None,
+) -> list[dict]:
     """Measure every clip and store ``norm_gain_db = clamp(target - measured)``.
 
     Clips with no resolvable file, or whose audio measures as silent (-inf / very
@@ -87,34 +126,60 @@ def normalize_project(db: Session, video_dir: Path, target_lufs: float = -16.0) 
     instead of aborting the whole run. The caller is responsible for committing.
 
     Only ``TimelineClip`` rows are normalised — the background song is a separate
-    concept and is intentionally left untouched."""
+    concept and is intentionally left untouched.
+
+    ``on_progress(i, total, clip)`` is called at the start of each clip (1-indexed)
+    so the caller can report per-clip progress over SSE without changing behavior."""
     clips = list(db.scalars(select(TimelineClip)))
     video_ids = [c.video_id for c in clips]
     videos = {v.id: v for v in db.scalars(select(Video).where(Video.id.in_(video_ids)))} if video_ids else {}
     report: list[dict] = []
-    for clip in clips:
+    total = len(clips)
+    measured_n = skipped_n = error_n = 0
+    log.info("normalize: %d clip(s) → target %.1f LUFS", total, target_lufs)
+    for i, clip in enumerate(clips, start=1):
+        if on_progress is not None:
+            on_progress(i, total, clip)
         entry: dict = {"clip_id": clip.id}
-        path = _clip_video_path(videos.get(clip.video_id), video_dir)
-        if path is None or not path.exists():
+        video = videos.get(clip.video_id)
+        raw_path = _clip_video_path(video, video_dir)
+        if raw_path is None or not raw_path.exists():
+            error_n += 1
             clip.norm_gain_db = 0.0
             entry["error"] = "missing media"
+            log.warning("normalize clip %d/%d (id %d): missing media", i, total, clip.id)
             report.append(entry)
             continue
+        # Measure on the local preview.mp3 derivative where possible — the raw
+        # source may be on a slow network share where loudnorm times out reading
+        # the moov atom. preview.mp3 is the full source audio, so the clip's
+        # source_in/out map to identical offsets (LUFS within ~0.1 LU of raw).
+        measure_path = _clip_measure_path(video, video_dir, raw_path)
         try:
-            measured = measure_clip_lufs(path, clip.source_in, clip.source_out)
+            measured = measure_clip_lufs(measure_path, clip.source_in, clip.source_out)
         except Exception as exc:  # one bad file must not fail the batch
+            error_n += 1
             clip.norm_gain_db = 0.0
             entry["error"] = str(exc)[:200]
+            log.warning("normalize clip %d/%d (id %d): %s", i, total, clip.id, exc)
             report.append(entry)
             continue
         if measured == float("-inf") or measured <= SILENT_LUFS:
+            skipped_n += 1
             clip.norm_gain_db = 0.0
             entry["measured_lufs"] = None
+            log.info("normalize clip %d/%d (id %d): silent (%.1f LUFS) → +0.0 dB", i, total, clip.id, measured)
             report.append(entry)
             continue
+        measured_n += 1
         gain = target_lufs - measured
         clip.norm_gain_db = max(GAIN_MIN_DB, min(GAIN_MAX_DB, gain))
         entry["measured_lufs"] = round(measured, 2)
         entry["norm_gain_db"] = round(clip.norm_gain_db, 2)
+        log.info(
+            "normalize clip %d/%d (id %d): %.1f LUFS → %+.1f dB",
+            i, total, clip.id, measured, clip.norm_gain_db,
+        )
         report.append(entry)
+    log.info("normalize done: %d measured, %d skipped, %d error(s)", measured_n, skipped_n, error_n)
     return report

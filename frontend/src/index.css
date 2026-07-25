@@ -1012,6 +1012,11 @@ kbd {
   display: flex; gap: 12px; align-items: center; padding: 8px 12px;
   border-top: 1px solid var(--border); background: var(--bg-panel); font-size: 12px; color: var(--text-dim);
 }
+/* normalize-audio progress shown in the montage status bar (self-contained:
+   the jobs-bar's .bar is scoped to .jobs-bar) */
+.norm-status { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
+.norm-bar { width: 160px; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.norm-bar > span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
 
 .toggle-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .toggle-row input { margin-top: 3px; }

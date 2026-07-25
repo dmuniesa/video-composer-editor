@@ -184,6 +184,8 @@ export default function MontagePage({ pid }: { pid: string }) {
   const [normalizeAudio, setNormalizeAudio] = useState(false)
   const [normalizeTargetLufs, setNormalizeTargetLufs] = useState(-16)
   const [normalizing, setNormalizing] = useState(false)
+  /** progress of an in-flight normalize job, shown in the inspector status bar */
+  const [normJob, setNormJob] = useState<{ progress: number; message: string } | null>(null)
   /** timeline time where a drag/drop is currently butting against a clip edge — drives the black snap line */
   const [snapEdge, setSnapEdge] = useState<number | null>(null)
   const [speedInput, setSpeedInput] = useState('1')
@@ -402,11 +404,38 @@ export default function MontagePage({ pid }: { pid: string }) {
       }
     }).catch(() => {})
     refreshTimeline()
+    // Recover an in-flight normalize job (e.g. after a page refresh mid-run) so
+    // the button stays "busy" and the inspector keeps showing progress.
+    api
+      .jobs(pid)
+      .then((js) => {
+        const j = js.find(
+          (x) => x.kind === 'normalize' && (x.status === 'running' || x.status === 'queued'),
+        )
+        if (j) {
+          setNormalizing(true)
+          setNormJob({ progress: j.progress ?? 0, message: j.message ?? '' })
+        }
+      })
+      .catch(() => {})
   }, [pid, refreshTimeline, refreshVideos])
 
   useProjectEvents(pid, (e) => {
     if (e.event === 'timeline') refreshTimeline()
     if (e.event === 'videos' || e.event === 'video') refreshVideos()
+    if (e.event === 'job') {
+      const job = e.data as { kind?: string; status?: string; progress?: number; message?: string }
+      if (job.kind === 'normalize') {
+        if (job.status === 'running' || job.status === 'queued') {
+          setNormalizing(true)
+          setNormJob({ progress: job.progress ?? 0, message: job.message ?? '' })
+        } else {
+          // done | error — the job's final "timeline" event refreshes the gains
+          setNormalizing(false)
+          setNormJob(null)
+        }
+      }
+    }
     if (e.event === 'compose') {
       setComposing(false)
       const d = e.data as {
@@ -613,20 +642,31 @@ export default function MontagePage({ pid }: { pid: string }) {
       refreshTimeline()
     })
   }
-  /** Toggle EBU R128 loudness normalisation across all clips. Enabling measures
-   * each clip server-side (one ffmpeg decode each) and stores a per-clip gain. */
+  /** Toggle EBU R128 loudness normalisation across all clips. Enabling runs the
+   *  per-clip loudness measurement as a background job (real progress over SSE);
+   *  disabling is instant. The flag is persisted immediately server-side, so the
+   *  button stays in its committed state throughout — a mid-run timeline refresh
+   *  can't flip it back. */
   const toggleNormalize = () => {
     const next = !normalizeAudio
-    setNormalizing(true)
-    setNormalizeAudio(next) // optimistic
+    setNormalizing(next) // busy only when enabling (the measurement job runs then)
+    setNormalizeAudio(next) // optimistic — the button stays active while measuring
+    if (next) setNormJob({ progress: 0, message: '' })
     api
       .normalizeAudio(pid, { enabled: next, target_lufs: normalizeTargetLufs })
-      .then(refreshTimeline)
+      .then(() => {
+        // Enable: the job emits a final "timeline" event that refreshes gains,
+        // and the flag is already committed — no immediate refresh (it would be
+        // redundant). Disable: refresh so the waveforms drop the norm gain.
+        if (!next) refreshTimeline()
+      })
       .catch((e) => {
         setToast(e.message)
         refreshTimeline()
       })
-      .finally(() => setNormalizing(false))
+      .finally(() => {
+        if (!next) setNormalizing(false) // enable clears `normalizing` on the job's terminal event
+      })
   }
   /** the slice of a video's waveform peaks covered by one clip's source range */
   const clipPeaks = (clip: { video_id: number; source_in: number; source_out: number }): [number, number][] => {
@@ -1757,7 +1797,7 @@ export default function MontagePage({ pid }: { pid: string }) {
             onClick={toggleNormalize}
             title="normalise every clip's audio to a common loudness (EBU R128, -16 LUFS) so no clip is much louder or quieter than the others — only the clips, not the music track"
           >
-            <IcNormalize /> {normalizing ? 'Analyzing…' : 'Normalize'}
+            <IcNormalize /> {normalizing ? 'Normalizing…' : 'Normalize'}
           </button>
           <span className="tb-sep" />
           <div className="tb-group">
@@ -2303,7 +2343,15 @@ export default function MontagePage({ pid }: { pid: string }) {
         </div>
 
         <div className="inspector">
-          {selected ? (
+          {normalizing && normJob ? (
+            <span className="norm-status" title="measuring each clip's loudness (EBU R128)">
+              <IcNormalize /> Normalizing audio
+              <span className="norm-bar">
+                <span style={{ width: `${Math.round(normJob.progress * 100)}%` }} />
+              </span>
+              <span className="hint">{normJob.message || `${Math.round(normJob.progress * 100)}%`}</span>
+            </span>
+          ) : selected ? (
             <>
               <span>clip #{selected.id} · {videoById.get(selected.video_id)?.filename}</span>
               <span>start {fmtTime(selected.timeline_start)}</span>

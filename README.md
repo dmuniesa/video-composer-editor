@@ -161,10 +161,13 @@ or Claude Desktop, then register the MCP server as described in
 
 ```bash
 cd backend
-.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8765
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload --reload-dir app
 ```
 
 Open <http://127.0.0.1:8765> — the built frontend is served by the backend.
+
+`--reload` watches `backend/app/` and restarts the server within ~1s of a Python
+edit, so no manual restart while developing (drop it for one-off / CI runs).
 
 For frontend development, run `npm run dev` in `frontend/` (Vite on :5173 proxies to :8765).
 

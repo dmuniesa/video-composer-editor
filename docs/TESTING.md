@@ -32,7 +32,7 @@ instead of relying on shell activation.
 
 ```powershell
 cd backend
-.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8765
+.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload --reload-dir app
 ```
 
 Open <http://127.0.0.1:8765> — the backend serves the already-built frontend
@@ -78,8 +78,9 @@ invoked with the running Python interpreter, so it works on any OS.)
 
 ## Rebuilding after changes
 
-- Backend code changes: just restart uvicorn (or add `--reload` to the
-  uvicorn command for auto-restart on file changes).
+- Backend code changes: the run command above includes `--reload`, so saving a
+  `.py` file restarts the server within ~1s — no manual restart (drop `--reload`
+  for one-off / CI runs).
 - Frontend code changes: re-run `npm run build` in `frontend/` to refresh
   what uvicorn serves at :8765, or use `npm run dev` (:5173) while iterating.
 

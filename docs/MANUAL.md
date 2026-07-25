@@ -48,7 +48,7 @@ folders** of footage. All of its state lives in a SQLite database inside
 
 ## 1. Create a project (Setup)
 
-Start the server (`uvicorn app.main:app --port 8765` from `backend/`) and open
+Start the server (`uvicorn app.main:app --port 8765 --reload --reload-dir app` from `backend/`) and open
 <http://127.0.0.1:8765>. Click **New project**. On the page that opens, click
 **Choose folder…** — your operating system's native dialog appears — to pick a
 **storage folder** for the project (where its database will live; it can be

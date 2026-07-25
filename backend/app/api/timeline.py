@@ -1,21 +1,23 @@
 """Timeline tracks & clips CRUD, delegating validation to timeline_ops."""
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from .. import db as dbm
+from .. import logbuffer
 from ..events import broadcaster
 from ..services import audio_loudness
+from ..services import jobs
 from ..services import timeline_history as history
 from ..services import timeline_ops as ops
 from .deps import resolve_project
 
 router = APIRouter()
-
-# Pids with a loudness-normalisation run in flight, to reject concurrent calls.
-_NORMALIZE_IN_FLIGHT: set[str] = set()
+log = logging.getLogger(__name__)
 
 
 @router.get("/projects/{pid}/timeline")
@@ -114,30 +116,57 @@ class NormalizeAudioRequest(BaseModel):
 def normalize_audio(pid: str, body: NormalizeAudioRequest) -> dict:
     """Toggle EBU R128 loudness normalisation across all clips.
 
-    When enabling, measures each clip's integrated LUFS (ffmpeg loudnorm) and
-    stores a per-clip ``norm_gain_db = target - measured`` so every clip lands at
-    ``target_lufs``. Runs synchronously (one ffmpeg decode per clip). Bulk and
-    slow, so like other mix parameters it bypasses the undo history. Only the
-    clips' audio is normalised — the background song is left untouched."""
-    if pid in _NORMALIZE_IN_FLIGHT:
-        raise HTTPException(409, "normalization already running")
+    The toggle itself (and the target LUFS) is persisted immediately, so the UI
+    button reflects the committed state straight away — even before the (slow)
+    measurement finishes — and a mid-run timeline refresh can't flip it back.
+
+    When enabling, the per-clip measurement (one ffmpeg loudnorm decode each)
+    runs as a background job that reports per-clip progress over SSE, like
+    ``compose``. Disabling is instant. Like other mix parameters this bypasses
+    the undo history. Only the clips' audio is normalised — the background song
+    is left untouched."""
     video_dir = resolve_project(pid)
-    _NORMALIZE_IN_FLIGHT.add(pid)
-    try:
+    # Persist the toggle + target NOW so the button reflects committed state
+    # immediately, even before the measurement finishes.
+    with dbm.open_session(video_dir) as db:
+        project = db.scalar(select(ops.Project))
+        if project is None:
+            raise HTTPException(404, "project not found")
+        project.normalize_audio = body.enabled
+        project.normalize_target_lufs = body.target_lufs
+        db.commit()
+
+    if not body.enabled:
+        # Disabling is instant: no measurement, no job. The stored per-clip
+        # ``norm_gain_db`` values are simply ignored while normalize_audio is off
+        # (the UI/export treat them as 0), so they're left untouched.
+        with logbuffer.use_project(pid):
+            log.info("normalize disabled")
+        broadcaster.publish(pid, "timeline", {"source": "normalize"})
+        return {"enabled": False, "target_lufs": body.target_lufs, "report": []}
+
+    if jobs.has_active(pid, "normalize"):
+        raise HTTPException(409, "normalization already running")
+
+    target = body.target_lufs
+
+    def work(job: jobs.Job) -> None:
         with dbm.open_session(video_dir) as db:
-            project = db.scalar(select(ops.Project))
-            if project is None:
-                raise HTTPException(404, "project not found")
-            project.normalize_audio = body.enabled
-            project.normalize_target_lufs = body.target_lufs
-            report: list[dict] = []
-            if body.enabled:
-                report = audio_loudness.normalize_project(db, video_dir, body.target_lufs)
+            audio_loudness.normalize_project(
+                db,
+                video_dir,
+                target,
+                on_progress=lambda i, n, _clip: jobs.update(
+                    job,
+                    progress=(i / n) if n else 1.0,
+                    message=f"clip {i}/{n}",
+                ),
+            )
             db.commit()
-    finally:
-        _NORMALIZE_IN_FLIGHT.discard(pid)
-    broadcaster.publish(pid, "timeline", {"source": "normalize"})
-    return {"enabled": body.enabled, "target_lufs": body.target_lufs, "report": report}
+        broadcaster.publish(pid, "timeline", {"source": "normalize"})
+
+    job = jobs.submit(pid, "normalize", "Normalize audio", work, pool="audio")
+    return {"enabled": True, "target_lufs": body.target_lufs, "job_id": job.id}
 
 
 @router.post("/projects/{pid}/timeline/undo")
