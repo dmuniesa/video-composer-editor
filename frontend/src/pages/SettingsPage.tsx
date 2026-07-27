@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { AppSettings } from '../lib/types'
 
@@ -11,9 +11,35 @@ export default function SettingsPage({ pid }: { pid?: string }) {
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
 
+  // agy in-app sign-in state (mainly for the server/Docker where the keyring
+  // starts empty; on a laptop agy is usually already signed in).
+  const [agyAuth, setAgyAuth] = useState<'unknown' | 'checking' | 'in' | 'out'>('unknown')
+  const [agyMsg, setAgyMsg] = useState('')
+  const [loginUrl, setLoginUrl] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [agyBusy, setAgyBusy] = useState(false)
+  const [agyRaw, setAgyRaw] = useState<string | null>(null)
+  const didProbe = useRef(false)
+
   useEffect(() => {
     api.settings().then(setSettings).catch((e) => setStatus(e.message))
   }, [])
+
+  // One auto-probe when agy is relevant & installed, so the panel reflects the
+  // real sign-in state without the user clicking (single shot). MUST be before
+  // the !settings early return — hooks cannot be conditional / reordered.
+  useEffect(() => {
+    if (didProbe.current || !settings) return
+    const ai = settings.ai_status
+    const showAgyNow =
+      settings.ai.provider === 'auto' ||
+      settings.ai.provider === 'agy' ||
+      settings.composer.provider === 'agy'
+    if (showAgyNow && ai?.agy_installed) {
+      didProbe.current = true
+      checkAgy()
+    }
+  }, [settings])
 
   if (!settings) return <div className="empty-note">{status || 'Loading…'}</div>
 
@@ -59,6 +85,74 @@ export default function SettingsPage({ pid }: { pid?: string }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const checkAgy = async () => {
+    setAgyBusy(true)
+    setAgyMsg('')
+    setAgyRaw(null)
+    setAgyAuth('checking')
+    try {
+      const r = await api.agyAuthProbe()
+      setAgyAuth(r.authenticated ? 'in' : 'out')
+      setAgyMsg(r.message ?? '')
+    } catch (e) {
+      setAgyAuth('unknown')
+      setAgyMsg(String((e as Error).message))
+    } finally {
+      setAgyBusy(false)
+    }
+  }
+
+  const startAgyLogin = async () => {
+    setAgyBusy(true)
+    setAgyMsg('')
+    setAgyRaw(null)
+    setLoginUrl(null)
+    setCode('')
+    try {
+      const r = await api.agyAuthStart()
+      setLoginUrl(r.url)
+    } catch (e) {
+      setAgyMsg(String((e as Error).message))
+    } finally {
+      setAgyBusy(false)
+    }
+  }
+
+  const completeAgyLogin = async () => {
+    setAgyBusy(true)
+    setAgyMsg('')
+    setAgyRaw(null)
+    try {
+      const r = await api.agyAuthComplete(code)
+      if (r.ok) {
+        setAgyAuth('in')
+        setLoginUrl(null)
+        setCode('')
+        setAgyMsg(r.message ?? 'Signed in.')
+      } else {
+        setAgyMsg(r.message ?? 'Sign-in failed.')
+        setAgyRaw(r.output ?? null)
+      }
+    } catch (e) {
+      setAgyMsg(String((e as Error).message))
+    } finally {
+      setAgyBusy(false)
+    }
+  }
+
+  const cancelAgyLogin = async () => {
+    setAgyBusy(true)
+    try {
+      await api.agyAuthCancel()
+    } catch {
+      /* ignore */
+    }
+    setLoginUrl(null)
+    setCode('')
+    setAgyRaw(null)
+    setAgyBusy(false)
   }
 
   const reextract = async () => {
@@ -292,6 +386,77 @@ export default function SettingsPage({ pid }: { pid?: string }) {
           </p>
         )}
       </div>
+
+      {providerStatus?.agy_installed && (
+        <div className="panel">
+          <div className="panel-title-row">
+            <h2>Antigravity (agy) sign-in</h2>
+            {agyAuth === 'in' && <span className="chip ok">signed in</span>}
+            {agyAuth === 'out' && <span className="chip warn">not signed in</span>}
+            {agyAuth === 'checking' && <span className="chip">checking…</span>}
+            {agyAuth === 'unknown' && <span className="chip">unknown</span>}
+          </div>
+          <p className="hint" style={{ marginTop: 0 }}>
+            agy keeps its Google sign-in in the OS keyring. On your laptop it&apos;s usually
+            already signed in — this panel is mainly for the <b>server / Docker</b>, where the
+            keyring starts empty. The sign-in runs on the backend host (the server), not in your
+            browser: you open the Google URL it prints, sign in, and paste the code back here.
+            {(a.provider === 'openai' || a.provider === 'off') && (
+              <> It&apos;s shown because agy is installed — switch the provider above to <b>Auto</b> or <b>agy</b> to use it.</>
+            )}
+          </p>
+          {!loginUrl ? (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button onClick={checkAgy} disabled={agyBusy}>
+                Check sign-in
+              </button>
+              <button onClick={startAgyLogin} disabled={agyBusy || agyAuth === 'in'}>
+                {agyAuth === 'out' ? 'Sign in' : 'Start sign-in'}
+              </button>
+              {agyMsg && <span className="hint">{agyMsg}</span>}
+            </div>
+          ) : (
+            <div className="settings-grid">
+              <label>1. Open this URL and sign in with Google</label>
+              <div>
+                <a
+                  href={loginUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hint"
+                  style={{ wordBreak: 'break-all' }}
+                >
+                  {loginUrl}
+                </a>
+              </div>
+
+              <label>2. Paste the code it gives you</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="paste code"
+                  autoComplete="off"
+                />
+                <button onClick={completeAgyLogin} disabled={agyBusy || !code.trim()}>
+                  Complete
+                </button>
+                <button onClick={cancelAgyLogin} disabled={agyBusy}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {agyRaw && (
+            <pre
+              className="hint"
+              style={{ whiteSpace: 'pre-wrap', maxHeight: 180, overflow: 'auto', marginTop: 10 }}
+            >
+              {agyRaw}
+            </pre>
+          )}
+        </div>
+      )}
 
       <div className="panel">
         <h2>Frame extraction</h2>

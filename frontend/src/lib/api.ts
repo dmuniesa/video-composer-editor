@@ -134,6 +134,17 @@ export const api = {
     req<{ ok: boolean; provider: string | null; error?: string }>('/api/settings/test_ai', {
       method: 'POST',
     }),
+  agyAuthStatus: () =>
+    req<{ installed: boolean; pending: boolean; url: string | null }>('/api/agy/auth/status'),
+  agyAuthProbe: () =>
+    req<{ authenticated: boolean; message?: string }>('/api/agy/auth/probe', { method: 'POST' }),
+  agyAuthStart: () => req<{ url: string }>('/api/agy/auth/start', { method: 'POST' }),
+  agyAuthComplete: (code: string) =>
+    req<{ ok: boolean; message?: string; output?: string }>('/api/agy/auth/complete', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  agyAuthCancel: () => req<{ ok: boolean }>('/api/agy/auth/cancel', { method: 'POST' }),
   reextract: (pid: string) =>
     req<{ queued: number }>(`/api/projects/${pid}/reextract`, { method: 'POST' }),
   clearAnalysis: (pid: string) =>

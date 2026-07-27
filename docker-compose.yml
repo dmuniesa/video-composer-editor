@@ -1,0 +1,49 @@
+# Beatcut — server deployment.
+#
+# 1. Edit the volumes below to point at YOUR host folders (footage + project storage).
+# 2. (For agy) put KEYRING_PASSWORD=... in a .env file next to this one.
+# 3. docker compose up -d --build
+#
+# Full guide: docs/DEPLOY.md
+
+services:
+  beatcut:
+    build: .
+    image: beatcut:latest
+    container_name: beatcut
+    restart: unless-stopped
+    ports:
+      - "8765:8765"          # app at http://<server-ip>:8765
+
+    environment:
+      # App config lives on the ./config volume so it survives image rebuilds.
+      MONTAGE_SETTINGS: /data/config/settings.json
+      MONTAGE_REGISTRY: /data/config/projects.json
+      # Unlocks the gnome-keyring where agy stores its OAuth token. Must match the
+      # password from the one-time `agy` login (docs/DEPLOY.md). Keep it in .env.
+      KEYRING_PASSWORD: ${KEYRING_PASSWORD:-}
+      # --- Optional overrides (defaults are usually fine) ---
+      # AGY_CMD: "agy --dangerously-skip-permissions -p"
+      # MONTAGE_LOG_LEVEL: INFO
+
+    volumes:
+      # Persisted app config (settings.json, projects registry).
+      - ./config:/data/config
+
+      # ---- YOUR MEDIA: edit these host paths ----
+      # Source footage, mounted READ-ONLY (the exported XML references the
+      # originals; the app never modifies them). Add one line per source folder.
+      - /srv/videos:/media/videos:ro
+      # Project storage folder (where .montage-cache/ + montage.db are written).
+      - /srv/beatcut-projects:/data/projects
+
+      # agy OAuth keyring + scratch — keeps the one-time login across restarts.
+      - beatcut-agy:/root/.local/share
+      - beatcut-gemini:/root/.gemini
+      # Model caches (Whisper / insightface) so they don't re-download each start.
+      - beatcut-cache:/root/.cache
+
+volumes:
+  beatcut-agy:
+  beatcut-gemini:
+  beatcut-cache:

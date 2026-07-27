@@ -174,6 +174,31 @@ For frontend development, run `npm run dev` in `frontend/` (Vite on :5173 proxie
 If the `agy` binary lives somewhere unusual or its flags change, override the
 command template: `AGY_CMD="/path/to/agy -p" uvicorn ...`
 
+## Deploy on a server (Docker)
+
+To run the app on your own server instead of your laptop, a single Docker image
+serves the backend + the built frontend — no Node/Python install needed on the
+host, just Docker. `agy` and `ffmpeg` are baked into the image.
+
+```bash
+git clone https://github.com/dmuniesa/video-composer-editor.git
+cd video-composer-editor
+# Edit docker-compose.yml volumes to point at your footage + project storage.
+docker compose up -d --build
+```
+
+Then open `http://<server-ip>:8765`. Updates are `git pull && docker compose up -d --build`.
+
+**`agy` on the server** needs a one-time Google sign-in there (it can't reuse your
+laptop's login — the backend runs `agy` as a local subprocess, so it must be the
+server's own `agy`). You do it **from the browser**: the **Settings** page has an
+*"Antigravity (agy) sign-in"* panel that runs `agy auth login` on the server, shows
+you the Google URL, and lets you paste the code back. The token persists in a
+volume. See the full guide.
+
+📖 **Full guide (media mounts, the agy login steps, backup, troubleshooting):
+[docs/DEPLOY.md](docs/DEPLOY.md)**
+
 ## Workflow
 
 📖 **Full user manual with screenshots: [docs/MANUAL.md](docs/MANUAL.md)** — also

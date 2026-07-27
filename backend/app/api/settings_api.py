@@ -1,13 +1,13 @@
 """Application settings endpoints + per-project frame re-extraction."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from .. import db as dbm, logbuffer, settings
 from ..events import broadcaster
 from ..models import Video
-from ..services import ai, frames, pipeline
+from ..services import agy_auth, ai, frames, pipeline
 from .deps import resolve_project
 
 router = APIRouter()
@@ -16,7 +16,11 @@ router = APIRouter()
 @router.get("/settings")
 def settings_get() -> dict:
     data = settings.get().model_dump()
-    data["ai_status"] = {"available": ai.available(), "provider": ai.provider()}
+    data["ai_status"] = {
+        "available": ai.available(),
+        "provider": ai.provider(),
+        "agy_installed": agy_auth.installed(),
+    }
     return data
 
 
@@ -31,6 +35,48 @@ def settings_put(body: settings.Settings) -> dict:
 def settings_test_ai() -> dict:
     """Send a trivial prompt through the configured provider."""
     return ai.test_connection()
+
+
+# --- Antigravity CLI (agy) in-app sign-in -------------------------------------
+# agy stores its OAuth token in the OS keyring, which is empty on a fresh server
+# container. These endpoints drive `agy auth login` from the browser so the user
+# doesn't need an SSH session to sign in once.
+
+@router.get("/agy/auth/status")
+def agy_auth_status() -> dict:
+    """Cheap status: is agy installed, and is a sign-in already waiting for a code?"""
+    return agy_auth.status()
+
+
+@router.post("/agy/auth/probe")
+def agy_auth_probe() -> dict:
+    """Actively check whether agy is signed in (runs a trivial `agy -p` call)."""
+    return agy_auth.probe()
+
+
+@router.post("/agy/auth/start")
+def agy_auth_start() -> dict:
+    """Start `agy auth login` and return the authorization URL it prints."""
+    try:
+        url = agy_auth.start()
+    except Exception as exc:  # noqa: BLE001 - surface the message to the UI
+        raise HTTPException(400, str(exc))
+    return {"url": url}
+
+
+@router.post("/agy/auth/complete")
+def agy_auth_complete(body: dict) -> dict:
+    """Paste the authorization code into the waiting sign-in."""
+    code = str(body.get("code", "")).strip()
+    if not code:
+        raise HTTPException(400, "No code provided.")
+    return agy_auth.submit_code(code)
+
+
+@router.post("/agy/auth/cancel")
+def agy_auth_cancel() -> dict:
+    """Kill a pending sign-in."""
+    return agy_auth.cancel()
 
 
 @router.post("/projects/{pid}/reextract")

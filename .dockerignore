@@ -1,0 +1,36 @@
+# Keep the build context small — keep the host's .venv/node_modules out of the image.
+
+# Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.venv/
+**/venv/
+**/*.egg-info/
+**/.pytest_cache/
+
+# Node
+**/node_modules/
+**/dist/
+
+# App data / local state
+**/.montage-cache/
+**/*.db
+
+# Git + editor / OS cruft
+.git/
+.gitignore
+.github/
+.vscode/
+.idea/
+.claude/
+.DS_Store
+**/Thumbs.db
+
+# Docs + infra not needed inside the image
+docs/
+*.md
+environment.yml
+Dockerfile
+.dockerignore
+docker-compose.yml

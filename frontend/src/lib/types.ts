@@ -81,7 +81,7 @@ export interface AppSettings {
     max_frames: number
   }
   debug_logging: boolean
-  ai_status?: { available: boolean; provider: string | null }
+  ai_status?: { available: boolean; provider: string | null; agy_installed?: boolean }
 }
 
 export interface VideoRange {
