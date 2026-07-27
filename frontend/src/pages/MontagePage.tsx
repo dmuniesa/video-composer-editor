@@ -1041,6 +1041,35 @@ export default function MontagePage({ pid }: { pid: string }) {
     window.addEventListener('pointerup', up)
   }
 
+  // grow/shrink the preview window in steps while keeping the video aspect ratio
+  const zoomPreview = (dir: 1 | -1) => {
+    const el = popRef.current
+    if (!el) return
+    const parent = el.offsetParent as HTMLElement | null
+    const ratio = compW / compH
+    const stage = el.querySelector('.preview-pop-stage') as HTMLElement | null
+    // fixed chrome = header + controls + borders (everything that isn't the stage)
+    const chrome = stage ? el.offsetHeight - stage.offsetHeight : 0
+    const step = 48
+    const minW = 180
+    const maxW = parent ? Math.floor(parent.clientWidth * 0.92) : Math.floor(window.innerWidth * 0.92)
+    const maxH = parent ? Math.floor(parent.clientHeight * 0.88) : Math.floor(window.innerHeight * 0.88)
+    const curW = el.offsetWidth
+    const curH = el.offsetHeight
+    const nextW = Math.max(minW, Math.min(curW + dir * step, maxW))
+    const stageH = Math.round((nextW - 2) / ratio)
+    const nextH = Math.max(150, Math.min(stageH + chrome, maxH))
+    setPreviewSize({ w: nextW, h: nextH })
+    // anchor the resize at the bottom-right corner: shift the top-left position
+    // by the size delta so the bottom-right edge stays put (only once dragged)
+    if (popPos) {
+      setPopPos({
+        x: Math.max(0, popPos.x - (nextW - curW)),
+        y: Math.max(0, popPos.y - (nextH - curH)),
+      })
+    }
+  }
+
   const togglePlay = () => {
     const a = audioRef.current
     if (!a) return
@@ -1950,10 +1979,12 @@ export default function MontagePage({ pid }: { pid: string }) {
                 >
                   <IcPin />
                 </button>
+                <button className="small" onClick={() => zoomPreview(-1)} title="smaller (keep aspect ratio)">−</button>
+                <button className="small" onClick={() => zoomPreview(1)} title="bigger (keep aspect ratio)">+</button>
                 <button className="small" onClick={() => setPreviewOpen(false)} title="close">✕</button>
               </span>
             </div>
-            <div className="preview-pop-stage">
+            <div className="preview-pop-stage" style={{ aspectRatio: `${compW} / ${compH}` }}>
               <video ref={vidARef} playsInline muted className={activeVidIdx === 0 ? 'on' : ''} />
               <video ref={vidBRef} playsInline muted className={activeVidIdx === 1 ? 'on' : ''} />
             </div>
