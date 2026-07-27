@@ -5,6 +5,17 @@ Python (not bash) so it runs identically on Windows, WSL and Linux.
 """
 import sys
 
+# `agy models` listing — invoked as `python fake_agy.py models` (AGY_MODELS_CMD).
+# Checked before the prompt branch so the models subcommand short-circuits.
+if "models" in sys.argv[1:]:
+    print(
+        "gemini-3.5-flash-high\n"
+        "gemini-3.5-flash-medium\n"
+        "gemini-3.5-flash-low\n"
+        "claude-sonnet-4-6"
+    )
+    sys.exit(0)
+
 prompt = sys.argv[-1] if len(sys.argv) > 1 else ""
 if "composing a video montage" in prompt:
     # One valid placement plus one invalid (unknown video) to exercise the

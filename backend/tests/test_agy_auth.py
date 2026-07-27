@@ -110,3 +110,56 @@ def test_status_pending(agy):
     finally:
         agy.cancel()
     assert agy.status()["pending"] is False
+
+
+# --- `agy models` listing (Fetch models button) -------------------------------
+# These don't need the login flow, so they import the module directly and use
+# the conftest `fake_agy` fixture (which sets AGY_MODELS_CMD) where a real run
+# is needed.
+
+def test_parse_models_one_per_line():
+    from app.services import agy_auth
+    out = "gemini-3.5-flash-high\ngemini-3.5-flash-medium\nclaude-sonnet-4-6\n"
+    assert agy_auth._parse_models(out) == [
+        "gemini-3.5-flash-high",
+        "gemini-3.5-flash-medium",
+        "claude-sonnet-4-6",
+    ]
+
+
+def test_parse_models_drops_blanks_and_spaced_lines():
+    # blank lines and anything with a space (a future header / prose) are
+    # skipped; model ids never contain spaces.
+    from app.services import agy_auth
+    out = "\nAvailable models:\ngemini-3.5-flash-high\n  \nclaude-sonnet-4-6\n"
+    assert agy_auth._parse_models(out) == ["gemini-3.5-flash-high", "claude-sonnet-4-6"]
+
+
+def test_parse_models_strips_ansi():
+    from app.services import agy_auth
+    out = "\x1b[1mgemini-3.5-flash-high\x1b[0m\nclaude-sonnet-4-6\n"
+    assert agy_auth._parse_models(out) == ["gemini-3.5-flash-high", "claude-sonnet-4-6"]
+
+
+def test_parse_models_empty():
+    from app.services import agy_auth
+    assert agy_auth._parse_models("") == []
+    assert agy_auth._parse_models("\n  \n") == []
+
+
+def test_list_models_with_fake(fake_agy):
+    from app.services import agy_auth
+    res = agy_auth.list_models()
+    assert res["installed"] is True
+    assert res["models"][0] == "gemini-3.5-flash-high"
+    assert "claude-sonnet-4-6" in res["models"]
+    assert res["message"]
+
+
+def test_list_models_not_installed(monkeypatch):
+    from app.services import agy_auth
+    monkeypatch.setattr(agy_auth, "installed", lambda: False)
+    res = agy_auth.list_models()
+    assert res["installed"] is False
+    assert res["models"] == []
+    assert "not installed" in res["message"]

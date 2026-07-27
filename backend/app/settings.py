@@ -66,8 +66,15 @@ class AISettings(BaseModel):
     # Which model agy uses, passed as `--model` (inserted BEFORE -p, since agy
     # swallows flags placed after the print flag into the prompt). Empty = omit
     # the flag and let agy use its own default. Must match one of agy's known
-    # model names exactly (run `agy models`), e.g. "Gemini 3.5 Flash (High)".
+    # model ids exactly — fetch the current list with `agy models` (Settings →
+    # "Fetch models"), e.g. "gemini-3.5-flash-high".
     agy_model: str = ""
+    # Cache of the model ids `agy models` last reported as reachable for this
+    # account. Populated by the "Fetch models" button (POST /agy/models) and
+    # surfaced back here so the Model dropdown is populated on the next load
+    # without re-running the command. Stale-safe: agy_model is not validated
+    # against it, so a custom/offline value is preserved even if not listed.
+    agy_models: list[str] = Field(default_factory=list)
     openai_base_url: str = ""  # e.g. https://api.z.ai/api/paas/v4
     openai_api_key: str = ""
     openai_model: str = ""  # e.g. glm-4.6v-flash

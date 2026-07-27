@@ -21,6 +21,12 @@ export default function SettingsPage({ pid }: { pid?: string }) {
   const [agyRaw, setAgyRaw] = useState<string | null>(null)
   const didProbe = useRef(false)
 
+  // agy model list (Fetch models button → `agy models` on the backend). Populates
+  // the Model dropdown with the account's actually-reachable models and caches
+  // them in settings.ai.agy_models so they survive a page reload.
+  const [modelsBusy, setModelsBusy] = useState(false)
+  const [modelsMsg, setModelsMsg] = useState('')
+
   useEffect(() => {
     api.settings().then(setSettings).catch((e) => setStatus(e.message))
   }, [])
@@ -101,6 +107,24 @@ export default function SettingsPage({ pid }: { pid?: string }) {
       setAgyMsg(String((e as Error).message))
     } finally {
       setAgyBusy(false)
+    }
+  }
+
+  const fetchModels = async () => {
+    setModelsBusy(true)
+    setModelsMsg('')
+    try {
+      const r = await api.agyModels()
+      if (r.models.length) {
+        setAI({ agy_models: r.models })
+        setModelsMsg(`✓ ${r.models.length} model(s)`)
+      } else {
+        setModelsMsg(r.message ?? 'No models found.')
+      }
+    } catch (e) {
+      setModelsMsg(String((e as Error).message))
+    } finally {
+      setModelsBusy(false)
     }
   }
 
@@ -244,14 +268,24 @@ export default function SettingsPage({ pid }: { pid?: string }) {
               />
 
               <label>Model</label>
-              <select value={a.agy_model} onChange={(e) => setAI({ agy_model: e.target.value })}>
-                <option value="">Default (agy's own selection)</option>
-                <option value="Gemini 3.5 Flash (Low)">Gemini 3.5 Flash (Low) — fastest</option>
-                <option value="Gemini 3.5 Flash (Medium)">Gemini 3.5 Flash (Medium)</option>
-                <option value="Gemini 3.5 Flash (High)">Gemini 3.5 Flash (High)</option>
-                <option value="Gemini 3.1 Pro (Low)">Gemini 3.1 Pro (Low)</option>
-                <option value="Gemini 3.1 Pro (High)">Gemini 3.1 Pro (High) — most capable</option>
-              </select>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select value={a.agy_model} onChange={(e) => setAI({ agy_model: e.target.value })}>
+                  <option value="">Default (agy's own selection)</option>
+                  {a.agy_models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                  {/* keep a custom / stale selection visible even if it isn't in the fetched list */}
+                  {a.agy_model && !a.agy_models.includes(a.agy_model) && (
+                    <option value={a.agy_model}>{a.agy_model}</option>
+                  )}
+                </select>
+                <button onClick={fetchModels} disabled={modelsBusy}>
+                  {modelsBusy ? 'Fetching…' : a.agy_models.length ? 'Refresh models' : 'Fetch models'}
+                </button>
+                {modelsMsg && <span className="hint">{modelsMsg}</span>}
+              </div>
 
               <label>Analysis media</label>
               <select
@@ -303,9 +337,10 @@ export default function SettingsPage({ pid }: { pid?: string }) {
         {showAgy && (
           <p className="hint" style={{ marginTop: 10 }}>
             <b>Model</b> applies to every Antigravity call (clip analysis, lyrics and — if selected
-            above — the composer). Leave it on <i>Default</i> to use whatever agy is configured for;
-            the Gemini options handle both images and audio. Run <code>agy models</code> to see the
-            full list your account can reach.
+            above — the composer). Leave it on <i>Default</i> to use whatever agy is configured for.
+            Click <b>Fetch models</b> to load the exact list your account can reach (it runs{' '}
+            <code>agy models</code> on the backend and remembers it); the Gemini options handle both
+            images and audio.
           </p>
         )}
         {showAgy && settings.analysis.agy_media === 'video' && (

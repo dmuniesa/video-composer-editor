@@ -1,4 +1,4 @@
-"""In-app Antigravity CLI (agy) OAuth sign-in.
+"""In-app Antigravity CLI (agy) OAuth sign-in + model listing.
 
 agy stores its Google OAuth token in the OS keyring (gnome-keyring/Keychain/
 Credential Manager). On a server or container that keyring starts empty, so the
@@ -13,6 +13,9 @@ instead of an SSH session:
     submit_code()   write the code to the process; report success/failure.
     cancel()        kill a pending login.
     probe()         "is agy already authenticated?" via a trivial ``agy -p`` call.
+    list_models()   run ``agy models`` and return the account's reachable models,
+                    so the Settings page can offer them in the Model dropdown
+                    instead of a hardcoded (and stale) list.
 
 Only one login attempt lives at a time (module-level session + lock): this is a
 single-user app. The exact ``agy auth login`` interaction varies a little across
@@ -41,6 +44,9 @@ log = logging.getLogger(__name__)
 URL_TIMEOUT_S = 30.0
 COMPLETE_TIMEOUT_S = 60.0
 PROBE_TIMEOUT_S = 40.0
+# `agy models` just lists the account's reachable models — no agent, so it is
+# quick; 30s is plenty and bounds a hang if agy decides to wait for sign-in.
+MODELS_TIMEOUT_S = 30.0
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # A bare http(s) URL — agy prints one for the user to open. Long URLs get
@@ -233,6 +239,74 @@ def probe() -> dict:
         "authenticated": False,
         "message": "agy is not signed in." + (f"  ({snippet[-300:]})" if snippet else ""),
     }
+
+
+def _models_command() -> list[str]:
+    """``agy models`` using the configured binary. Override the whole command
+    with ``AGY_MODELS_CMD`` (e.g. to point tests at a fake), mirroring
+    ``AGY_LOGIN_CMD`` — otherwise the models subcommand is appended to the same
+    binary the prompt command resolves to (``AGY_CMD``[0] / settings.ai.agy_cmd)."""
+    raw = os.environ.get("AGY_MODELS_CMD")
+    if raw:
+        return shlex.split(raw)
+    return [_agy_binary(), "models"]
+
+
+def _parse_models(text: str) -> list[str]:
+    """Parse ``agy models`` output into a list of model-name strings.
+
+    agy prints one model id per line (e.g. ``gemini-3.5-flash-high``), with no
+    header or table. We strip ANSI codes and whitespace and drop blank lines.
+    Defensive against a future header line: a model id never contains spaces, so
+    any line with whitespace (e.g. "Available models:") is skipped."""
+    clean = _strip_ansi(text).replace("\r", "")
+    out: list[str] = []
+    for line in clean.splitlines():
+        name = line.strip()
+        if name and " " not in name:
+            out.append(name)
+    return out
+
+
+def list_models() -> dict:
+    """Run ``agy models`` and return the account's reachable models.
+
+    Returns ``{installed, models, message}``. Never raises: a missing binary,
+    a timeout or an auth failure is reported via ``message`` with an empty list,
+    so the caller (the Settings UI) can always render something. Only a success
+    with at least one model is worth persisting — a failure leaves any previously
+    cached list intact (the endpoint decides that)."""
+    if not installed():
+        log.info("agy models: agy not installed")
+        return {"installed": False, "models": [], "message": "agy is not installed on the backend host."}
+    cmd = _models_command()
+    log.info("agy models: running %s (timeout %.0fs)", shlex.join(cmd), MODELS_TIMEOUT_S)
+    try:
+        out = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=MODELS_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        log.warning("agy models: timed out after %.0fs", MODELS_TIMEOUT_S)
+        return {"installed": True, "models": [], "message": f"agy models timed out after {MODELS_TIMEOUT_S:.0f}s."}
+    except FileNotFoundError:
+        log.warning("agy models: binary not found")
+        return {"installed": False, "models": [], "message": "agy binary not found."}
+    stdout, stderr = (out.stdout or ""), (out.stderr or "")
+    if out.returncode != 0:
+        snippet = (stderr or stdout).strip()
+        log.warning("agy models: exited %d. stderr=%r", out.returncode, snippet[-300:])
+        msg = f"agy models exited {out.returncode}." + (f"  ({snippet[-300:]})" if snippet else "")
+        return {"installed": True, "models": [], "message": msg}
+    models = _parse_models(stdout)
+    log.info("agy models: ok, %d model(s)", len(models))
+    msg = f"Found {len(models)} model(s)." if models else "agy models returned no models."
+    return {"installed": True, "models": models, "message": msg}
 
 
 def start() -> str:

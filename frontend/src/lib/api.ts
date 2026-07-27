@@ -145,6 +145,12 @@ export const api = {
       body: JSON.stringify({ code }),
     }),
   agyAuthCancel: () => req<{ ok: boolean }>('/api/agy/auth/cancel', { method: 'POST' }),
+  /** Run `agy models` on the backend and cache the list in settings. Returns
+   *  the reachable model ids so the Settings dropdown can be populated. */
+  agyModels: () =>
+    req<{ installed: boolean; models: string[]; message?: string }>('/api/agy/models', {
+      method: 'POST',
+    }),
   reextract: (pid: string) =>
     req<{ queued: number }>(`/api/projects/${pid}/reextract`, { method: 'POST' }),
   clearAnalysis: (pid: string) =>

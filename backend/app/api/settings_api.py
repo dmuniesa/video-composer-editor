@@ -79,6 +79,24 @@ def agy_auth_cancel() -> dict:
     return agy_auth.cancel()
 
 
+@router.post("/agy/models")
+def agy_models() -> dict:
+    """Run ``agy models`` on the backend, cache the result in settings, and
+    return it so the Settings page can populate the Model dropdown with the
+    account's actually-reachable models (instead of a hardcoded list).
+
+    On success the list is persisted (``ai.agy_models``) so it survives a page
+    reload; on any failure the previously cached list is left untouched."""
+    res = agy_auth.list_models()
+    if res["models"]:
+        s = settings.get()
+        # Re-read in case the in-memory cache changed; assign + save atomically
+        # under settings' own lock.
+        s.ai.agy_models = res["models"]
+        settings.save(s)
+    return res
+
+
 @router.post("/projects/{pid}/reextract")
 def project_reextract(pid: str) -> dict:
     """Delete derived frames/thumbnails/filmstrips and re-queue media jobs so

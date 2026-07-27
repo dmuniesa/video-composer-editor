@@ -49,6 +49,9 @@ export interface AppSettings {
     provider: string
     agy_cmd: string
     agy_model: string
+    /** Cached model ids from the last `agy models` run (Fetch models button).
+     *  Empty until fetched; agy_model is not validated against it. */
+    agy_models: string[]
     openai_base_url: string
     openai_api_key: string
     openai_model: string

@@ -45,6 +45,24 @@ def wait_until(predicate, timeout=120):
     raise AssertionError("timed out waiting for background jobs")
 
 
+def test_agy_models_endpoint_persists(client, fake_agy):
+    # The Model dropdown's "Fetch models" button: runs `agy models` on the
+    # backend and caches the list in settings.ai.agy_models.
+    before = client.get("/api/settings").json()
+    assert before["ai"]["agy_models"] == []
+
+    res = client.post("/api/agy/models")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["installed"] is True
+    assert body["models"][0] == "gemini-3.5-flash-high"
+    assert "claude-sonnet-4-6" in body["models"]
+
+    # Persisted: a fresh settings read sees the cached list.
+    after = client.get("/api/settings").json()
+    assert after["ai"]["agy_models"] == body["models"]
+
+
 def test_full_flow(client, project):
     pid, videos_dir = project
 

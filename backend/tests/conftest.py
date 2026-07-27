@@ -34,6 +34,10 @@ def fake_agy(monkeypatch):
     monkeypatch.setenv(
         "AGY_CMD", f"{Path(sys.executable).as_posix()} {script.as_posix()} -p"
     )
+    # Same fake answers `agy models` (list_models / POST /agy/models).
+    monkeypatch.setenv(
+        "AGY_MODELS_CMD", f"{Path(sys.executable).as_posix()} {script.as_posix()} models"
+    )
     yield script
 
 
