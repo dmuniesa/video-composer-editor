@@ -196,6 +196,20 @@ export default function MontagePage({ pid }: { pid: string }) {
   const [binView, setBinView] = useState<'list' | 'details' | 'grid'>(
     () => (localStorage.getItem('montageBinView') as 'list' | 'details' | 'grid') || 'list',
   )
+  /** grid view: thumbnail card width (px) */
+  const [binGridSize, setBinGridSize] = useState(
+    () => Number(localStorage.getItem('montageBinGridSize')) || 140,
+  )
+  /** grid view: number of thumbnail columns */
+  const [binGridCols, setBinGridCols] = useState(
+    () => Number(localStorage.getItem('montageBinGridCols')) || 2,
+  )
+  /** thumbnail-size popover (grid view only) */
+  const [gridSizePopOpen, setGridSizePopOpen] = useState(false)
+  const gridBtnRef = useRef<HTMLButtonElement>(null)
+  /** viewport-fixed popover position, captured on open so panel resizes while
+      dragging the slider don't move the popover out from under the cursor */
+  const [sizePopPos, setSizePopPos] = useState<{ top: number; right: number } | null>(null)
   const [binWidth, setBinWidth] = useState(() => Number(localStorage.getItem('montageBinWidth')) || 300)
   const [binSort, setBinSort] = useState<SortKey>(
     () => (localStorage.getItem('montageBinSort') as SortKey) || 'recorded',
@@ -506,6 +520,28 @@ export default function MontagePage({ pid }: { pid: string }) {
   useEffect(() => {
     localStorage.setItem('montageBinView', binView)
   }, [binView])
+  useEffect(() => {
+    localStorage.setItem('montageBinGridSize', String(binGridSize))
+  }, [binGridSize])
+  useEffect(() => {
+    localStorage.setItem('montageBinGridCols', String(binGridCols))
+  }, [binGridCols])
+  useEffect(() => {
+    if (binView !== 'grid') setGridSizePopOpen(false)
+  }, [binView])
+  /** pin the popover to its opening position (viewport-fixed) */
+  useLayoutEffect(() => {
+    if (!gridSizePopOpen || !gridBtnRef.current) { setSizePopPos(null); return }
+    const r = gridBtnRef.current.getBoundingClientRect()
+    setSizePopPos({ top: r.bottom + 6, right: window.innerWidth - r.right })
+  }, [gridSizePopOpen])
+  /** grid view: fit the bin panel to `cols` columns of `size`-wide cards.
+      GAP matches .bin-list gap, PAD matches .bin padding (index.css). */
+  useEffect(() => {
+    if (binView !== 'grid') return
+    const GAP = 8, PAD = 10
+    setBinWidth(binGridCols * binGridSize + (binGridCols - 1) * GAP + 2 * PAD)
+  }, [binView, binGridSize, binGridCols])
   useEffect(() => {
     localStorage.setItem('montageBinWidth', String(binWidth))
   }, [binWidth])
@@ -1654,7 +1690,43 @@ export default function MontagePage({ pid }: { pid: string }) {
           <div className="bin-view-toggle">
             <button className={binView === 'list' ? 'active' : ''} title="compact list" onClick={() => setBinView('list')}>☰</button>
             <button className={binView === 'details' ? 'active' : ''} title="list with details" onClick={() => setBinView('details')}>≣</button>
-            <button className={binView === 'grid' ? 'active' : ''} title="large thumbnails" onClick={() => setBinView('grid')}>▦</button>
+            <div className="bin-grid-btn-wrap">
+              <button
+                ref={gridBtnRef}
+                className={binView === 'grid' ? 'active' : ''}
+                title="large thumbnails — click again to resize"
+                onClick={() => { setBinView('grid'); setGridSizePopOpen((v) => !v) }}
+              >▦</button>
+              {binView === 'grid' && gridSizePopOpen && (
+                <>
+                  <div className="pop-backdrop" onClick={() => setGridSizePopOpen(false)} />
+                  <div
+                    className="bin-size-pop"
+                    style={sizePopPos ? { position: 'fixed', top: sizePopPos.top, right: sizePopPos.right } : undefined}
+                  >
+                    <div className="bin-size-row">
+                      <input
+                        type="range"
+                        min={80}
+                        max={280}
+                        step={2}
+                        value={binGridSize}
+                        onChange={(e) => setBinGridSize(Number(e.target.value))}
+                      />
+                      <span className="bin-size-val">{binGridSize}px</span>
+                    </div>
+                    <div className="bin-size-row bin-cols-row">
+                      <span className="bin-cols-label">columns</span>
+                      <div className="bin-cols-stepper">
+                        <button className="bin-cols-btn" title="fewer columns" onClick={() => setBinGridCols((c) => Math.max(1, c - 1))}>−</button>
+                        <span className="bin-cols-num">{binGridCols}</span>
+                        <button className="bin-cols-btn" title="more columns" onClick={() => setBinGridCols((c) => Math.min(6, c + 1))}>+</button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
           <button
             className={`bin-ai-toggle${showAiRanges ? ' active' : ''}`}
@@ -1706,7 +1778,10 @@ export default function MontagePage({ pid }: { pid: string }) {
             </span>
           )}
         </div>
-        <div className={`bin-list bin-view-${binView}`}>
+        <div
+          className={`bin-list bin-view-${binView}`}
+          style={binView === 'grid' ? { gridTemplateColumns: `repeat(${binGridCols}, minmax(0, 1fr))` } : undefined}
+        >
           {binVideos.map((v) => {
             const rangeItems = binRangeItems(v)
             return (

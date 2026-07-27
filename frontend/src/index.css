@@ -615,7 +615,7 @@ kbd {
 .bin-resizer:hover { background: var(--accent); }
 .bin-list { display: flex; flex-direction: column; gap: 8px; }
 .bin-list.bin-view-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
 }
 .bin-item {
   display: flex; gap: 8px; background: var(--bg-elevated); border: 1px solid var(--border);
@@ -685,6 +685,30 @@ kbd {
   border: 1px solid var(--border); border-radius: 4px; color: var(--text-dim);
 }
 .bin-view-toggle button.active { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+/* grid view: thumbnail-size popover opened by the ▦ button */
+.bin-grid-btn-wrap { position: relative; display: inline-flex; }
+.pop-backdrop { position: fixed; inset: 0; z-index: 60; }
+.bin-size-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 61;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  white-space: nowrap;
+}
+.bin-size-row { display: flex; align-items: center; gap: 8px; }
+.bin-size-pop input[type="range"] { width: 120px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+.bin-size-val { font-size: 11px; color: var(--text-dim); min-width: 34px; text-align: right; }
+.bin-cols-row { justify-content: space-between; }
+.bin-cols-label { font-size: 11px; color: var(--text-dim); }
+.bin-cols-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.bin-cols-btn {
+  width: 20px; height: 20px; padding: 0; line-height: 1;
+  background: none; border: 1px solid var(--border); border-radius: 4px;
+  color: var(--text-dim); cursor: pointer; font-size: 13px;
+}
+.bin-cols-btn:hover { color: var(--text); border-color: var(--accent); }
+.bin-cols-num { font-size: 11px; min-width: 14px; text-align: center; }
 .compose-panel {
   display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px;
   margin-bottom: 8px; border-bottom: 1px solid var(--border);
