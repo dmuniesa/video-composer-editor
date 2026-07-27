@@ -3,7 +3,7 @@ import { api, media, fmtTime, fmtBytes } from '../lib/api'
 import type { Video, VideoRange } from '../lib/types'
 import StarRating from './StarRating'
 import {
-  IcBan, IcBolt, IcCamera, IcClose, IcLoop, IcPin, IcPlay, IcPlus,
+  IcBan, IcBolt, IcCamera, IcClose, IcLoop, IcPause, IcPin, IcPlay, IcPlus,
   IcRange, IcSkipBack, IcSkipForward, IcSmile, IcSparkles, IcTrash,
 } from './icons'
 
@@ -27,6 +27,7 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
   const videoRef = useRef<HTMLVideoElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const [playhead, setPlayhead] = useState(0)
+  const [playing, setPlaying] = useState(false)
   const [draftIn, setDraftIn] = useState<number | null>(null)
   const [draftOut, setDraftOut] = useState<number | null>(null)
   const [activeRange, setActiveRange] = useState<VideoRange | null>(null)
@@ -136,6 +137,15 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
     videoRef.current?.pause()
   }
 
+  // Play/pause the whole clip — the play button beside the trimbar, Space, or a
+  // click on the video. Ref-only so it's stable in the keydown dependency array.
+  const toggleVideo = useCallback(() => {
+    const el = videoRef.current
+    if (!el) return
+    if (el.paused) el.play()
+    else el.pause()
+  }, [])
+
   // Clicking the same play/loop control again stops it.
   const togglePlay = (r: VideoRange, mode: 'once' | 'loop') => {
     if (activeRange?.id === r.id && playMode === mode) stopPlayback()
@@ -183,13 +193,12 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
       }
       else if (e.key === ' ') {
         e.preventDefault()
-        const el = videoRef.current
-        if (el) (el.paused ? el.play() : el.pause())
+        toggleVideo()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [playhead, onClose, saveDraft, playMode, activeRange, video.ranges, menu])
+  }, [playhead, onClose, saveDraft, playMode, activeRange, video.ranges, menu, toggleVideo])
 
   const dragHandle = (range: VideoRange, side: 'in' | 'out') => (e: React.PointerEvent) => {
     e.stopPropagation()
@@ -304,47 +313,67 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
           <button onClick={onClose}><IcClose /> Close</button>
         </div>
 
-        <video ref={videoRef} src={videoSrc} controls preload="metadata" />
+        {/* No native `controls`: they keep keyboard focus on the <video> after a
+            click on its seekbar/play button, which lets the browser swallow
+            Space/Enter/arrows so our I/O/Enter shortcuts stop firing. Click =
+            play/pause; seek with the trimbar below. */}
+        <video
+          ref={videoRef}
+          src={videoSrc}
+          preload="metadata"
+          onClick={toggleVideo}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          style={{ cursor: 'pointer' }}
+          title="click or Space to play/pause"
+        />
 
-        <div
-          ref={barRef}
-          className="trimbar"
-          onPointerDown={startScrub}
-          onContextMenu={openTimelineMenu}
-        >
-          <img src={media.filmstrip(pid, video.id)} alt="" draggable={false} />
-          {video.ranges.map((r) => {
-            const shown = activeRange?.id === r.id ? activeRange : r
-            return (
+        <div className="trimbar-row">
+          <div className="tb-group">
+            <button className="tb-btn" onClick={toggleVideo} title="play / pause (Space)">
+              {playing ? <IcPause /> : <IcPlay />}
+            </button>
+          </div>
+          <div
+            ref={barRef}
+            className="trimbar"
+            onPointerDown={startScrub}
+            onContextMenu={openTimelineMenu}
+          >
+            <img src={media.filmstrip(pid, video.id)} alt="" draggable={false} />
+            {video.ranges.map((r) => {
+              const shown = activeRange?.id === r.id ? activeRange : r
+              return (
+                <div
+                  key={r.id}
+                  className={`range ${activeRange?.id === r.id ? 'active' : ''}`}
+                  style={{ left: `${(shown.t_in / duration) * 100}%`, width: `${((shown.t_out - shown.t_in) / duration) * 100}%` }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    setActiveRange(r)
+                    seek(shown.t_in)
+                  }}
+                >
+                  <div className="handle in" onPointerDown={dragHandle(shown, 'in')} />
+                  <div className="handle out" onPointerDown={dragHandle(shown, 'out')} />
+                </div>
+              )
+            })}
+            {draftIn != null && (
               <div
-                key={r.id}
-                className={`range ${activeRange?.id === r.id ? 'active' : ''}`}
-                style={{ left: `${(shown.t_in / duration) * 100}%`, width: `${((shown.t_out - shown.t_in) / duration) * 100}%` }}
-                onPointerDown={(e) => {
-                  e.stopPropagation()
-                  setActiveRange(r)
-                  seek(shown.t_in)
+                className="range"
+                style={{
+                  left: `${(draftIn / duration) * 100}%`,
+                  width: `${((Math.max(draftOut ?? playhead, draftIn + 0.05) - draftIn) / duration) * 100}%`,
+                  borderStyle: 'dashed',
                 }}
-              >
-                <div className="handle in" onPointerDown={dragHandle(shown, 'in')} />
-                <div className="handle out" onPointerDown={dragHandle(shown, 'out')} />
-              </div>
-            )
-          })}
-          {draftIn != null && (
-            <div
-              className="range"
-              style={{
-                left: `${(draftIn / duration) * 100}%`,
-                width: `${((Math.max(draftOut ?? playhead, draftIn + 0.05) - draftIn) / duration) * 100}%`,
-                borderStyle: 'dashed',
-              }}
-            />
-          )}
-          <div className="playhead" style={{ left: `${(playhead / duration) * 100}%` }} />
+              />
+            )}
+            <div className="playhead" style={{ left: `${(playhead / duration) * 100}%` }} />
+          </div>
         </div>
         <div className="hint">
-          <b>I</b>/<b>O</b> set in/out · <b>Enter</b> save range · <b>Space</b> play · <b>drag</b> to scrub · <b>right-click</b> menu
+          <b>I</b>/<b>O</b> set in/out · <b>Enter</b> save range · <b>Space</b>/click play · <b>drag</b> to scrub · <b>right-click</b> menu
           <button
             type="button"
             className="keys-toggle"
@@ -360,7 +389,7 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
           <dl className="keys-help">
             <dt><b>I</b> / <b>O</b></dt><dd>set in / out point</dd>
             <dt><b>Enter</b></dt><dd>save range from in to out</dd>
-            <dt><b>Space</b></dt><dd>play / pause</dd>
+            <dt><b>Space</b> / click</dt><dd>play / pause the video</dd>
             <dt><b>←</b> / <b>→</b></dt><dd>step one frame back / forward</dd>
             <dt><b>Shift+←</b> / <b>Shift+→</b></dt><dd>jump to previous / next clip</dd>
             <dt><b>L</b></dt><dd>loop the selected range</dd>
@@ -370,46 +399,48 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
           </dl>
         )}
 
-        <div className="range-list">
-          {video.ranges.length === 0 && <span className="hint">No ranges yet — mark the interesting parts with I/O + Enter.</span>}
-          {video.ranges.map((r) => {
-            const isActive = activeRange?.id === r.id
-            return (
-            <div key={r.id} className={`row ${isActive ? 'active' : ''}`}>
-              <button
-                className={`small ${isActive && playMode === 'once' ? 'primary' : ''}`}
-                title="Play this range once (click again to stop)"
-                onClick={() => togglePlay(r, 'once')}
-              >
-                <IcPlay />
-              </button>
-              <button
-                className={`small ${isActive && playMode === 'loop' ? 'primary' : ''}`}
-                title="Loop this range (click again to stop)"
-                onClick={() => togglePlay(r, 'loop')}
-              >
-                <IcLoop />
-              </button>
-              <span>
-                {fmtTime(r.t_in)} → {fmtTime(r.t_out)} ({fmtTime(r.t_out - r.t_in)})
-              </span>
-              <input
-                style={{ width: 160, padding: '2px 6px', fontSize: 12 }}
-                placeholder="label"
-                defaultValue={r.label}
-                onBlur={(e) => {
-                  if (e.target.value !== r.label) {
-                    api.updateRange(pid, video.id, r.id, { t_in: r.t_in, t_out: r.t_out, label: e.target.value }).then(onChanged)
-                  }
-                }}
-              />
-              <button className="small danger" onClick={() => api.deleteRange(pid, video.id, r.id).then(onChanged)}>
-                <IcClose />
-              </button>
-            </div>
-            )
-          })}
-        </div>
+        {video.ranges.length > 0 && (
+          <div className="range-list">
+            {video.ranges.map((r) => {
+              const isActive = activeRange?.id === r.id
+              return (
+              <div key={r.id} className={`row ${isActive ? 'active' : ''}`}>
+                <button
+                  className={`small ${isActive && playMode === 'once' ? 'primary' : ''}`}
+                  title="Play this range once (click again to stop)"
+                  onClick={() => togglePlay(r, 'once')}
+                >
+                  <IcPlay />
+                </button>
+                <button
+                  className={`small ${isActive && playMode === 'loop' ? 'primary' : ''}`}
+                  title="Loop this range (click again to stop)"
+                  onClick={() => togglePlay(r, 'loop')}
+                >
+                  <IcLoop />
+                </button>
+                <span>
+                  {fmtTime(r.t_in)} → {fmtTime(r.t_out)} ({fmtTime(r.t_out - r.t_in)})
+                </span>
+                <input
+                  style={{ width: 160, padding: '2px 6px', fontSize: 12 }}
+                  placeholder="label"
+                  defaultValue={r.label}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                  onBlur={(e) => {
+                    if (e.target.value !== r.label) {
+                      api.updateRange(pid, video.id, r.id, { t_in: r.t_in, t_out: r.t_out, label: e.target.value }).then(onChanged)
+                    }
+                  }}
+                />
+                <button className="small danger" onClick={() => api.deleteRange(pid, video.id, r.id).then(onChanged)}>
+                  <IcClose />
+                </button>
+              </div>
+              )
+            })}
+          </div>
+        )}
 
         <div className="detail-panels-2col">
           <div className="panel">
@@ -439,7 +470,7 @@ export default function VideoDetail({ pid, video, aiAvailable, initialTime, onCl
             )}
             {editTags ? (
               <div style={{ display: 'flex', gap: 8 }}>
-                <input style={{ flex: 1 }} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+                <input style={{ flex: 1 }} value={tagsText} onChange={(e) => setTagsText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveTags() }} />
                 <button className="primary small" onClick={saveTags}>Save</button>
               </div>
             ) : (

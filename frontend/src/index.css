@@ -540,13 +540,19 @@ kbd {
 }
 .detail-panel video { width: 100%; background: #000; border-radius: 8px; max-height: 46vh; }
 /* AI analysis + Clip info side by side (less vertical scrolling in Review). */
-.detail-panels-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+.detail-panels-2col { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: stretch; }
 .detail-panels-2col .panel { min-width: 0; }
 @media (max-width: 700px) { .detail-panels-2col { grid-template-columns: 1fr; } }
 .detail-header { display: flex; align-items: center; gap: 12px; }
 .detail-header h3 { margin: 0; flex: 1; font-size: 15px; word-break: break-all; }
 .detail-header button { display: inline-flex; align-items: center; gap: 5px; }
 .detail-header button svg { width: 14px; height: 14px; flex: none; }
+/* Bigger, clearly-visible rating control in the detail header. The global
+   off-star color is --border (nearly invisible), so an unrated clip looked
+   like it had no rating control at all; --text-dim keeps off-stars legible. */
+.detail-header .stars .star svg { width: 22px; height: 22px; }
+.detail-header .stars .star { color: var(--text-dim); }
+.detail-header .stars .star.on { color: var(--star); }
 
 /* Deleted-clips (tombstones) modal, centered over the review grid. */
 .excluded-modal {
@@ -577,6 +583,9 @@ kbd {
 .range-list { display: flex; flex-direction: column; gap: 6px; }
 .range-list .row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .range-list .row.active { color: var(--accent); }
+/* play/pause button docked to the left of the trim bar (app toolbar idiom) */
+.trimbar-row { display: flex; gap: 8px; align-items: center; }
+.trimbar-row .trimbar { flex: 1; min-width: 0; }
 .hint { font-size: 12px; color: var(--text-dim); }
 .keys-toggle {
   display: inline-flex; align-items: center; justify-content: center;
