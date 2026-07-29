@@ -2163,7 +2163,7 @@ export default function MontagePage({ pid }: { pid: string }) {
                       </div>
                     ))}
                   </div>
-                  <Waveform peaks={peaks} width={width} height={54} color="#3d5a8f" />
+                  <Waveform peaks={peaks} width={width} height={54} />
                   <svg width={width} height={12} style={{ display: 'block' }}>
                     {song.beats.map((b, i) => (
                       <line

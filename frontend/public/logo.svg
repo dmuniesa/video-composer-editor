@@ -1,8 +1,8 @@
 <svg width="480" height="120" viewBox="0 0 480 120" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="primary-grad" x1="0" y1="0" x2="120" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4F8CFF"/>
-      <stop offset="100%" stop-color="#9B6FD0"/>
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
     </linearGradient>
     
     <g id="bars">
@@ -31,5 +31,5 @@
     </g>
   </g>
 
-  <text x="135" y="82" font-family="'Inter', system-ui, sans-serif" font-weight="700" font-size="68" fill="#16181D" letter-spacing="-2">Beatcut</text>
+  <text x="135" y="82" font-family="'Inter', system-ui, sans-serif" font-weight="700" font-size="68" fill="#07111A" letter-spacing="-2">ClipGroove</text>
 </svg>

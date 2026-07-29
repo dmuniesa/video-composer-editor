@@ -502,7 +502,7 @@ export default function GuidePage({ standalone }: { standalone?: boolean }) {
       <nav className="app-nav">
         <Link to="/" className="brand" title="All projects">
           <img src="/favicon.svg" alt="" className="brand-icon" />
-          Beatcut
+          ClipGroove
         </Link>
         <span className="spacer" />
         <Link to="/">Home</Link>

@@ -14,7 +14,7 @@ const PIPELINE: { key: string; label: string; color: string }[] = [
   { key: 'ready', label: 'ready', color: 'var(--ok)' },
   { key: 'analyzing', label: 'analyzing', color: '#9b6fd0' },
   { key: 'extracted', label: 'extracted', color: 'var(--accent)' },
-  { key: 'extracting', label: 'extracting', color: 'rgba(79, 140, 255, 0.45)' },
+  { key: 'extracting', label: 'extracting', color: 'var(--accent-soft)' },
   { key: 'pending', label: 'pending', color: 'var(--border)' },
   { key: 'error', label: 'errors', color: 'var(--danger)' },
 ]

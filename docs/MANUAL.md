@@ -1,6 +1,6 @@
 # User Manual
 
-How to go from a folder of raw vacation videos to an Adobe Premiere Pro project,
+How to go from a folder of raw vacation videos to a video editor project,
 step by step. (Screenshots use ffmpeg test footage — your real videos will look
 better.)
 
@@ -35,7 +35,7 @@ folders** of footage. All of its state lives in a SQLite database inside
 - **Close anything anytime** — browser tab, server, reboot — and reopen the
   project later exactly where you left it (background jobs that were running
   can be re-queued with *Rescan* / *Analyze all*).
-- **Open another project** whenever you want: click the **Beatcut** logo
+- **Open another project** whenever you want: click the **ClipGroove** logo
   (top-left) to go back to the home screen, which lists your recent projects.
   You can even work on two projects at once in two browser tabs.
 - **Move or import a project** — the storage folder is self-contained: copy it

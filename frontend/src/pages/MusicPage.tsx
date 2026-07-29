@@ -318,7 +318,7 @@ export default function MusicPage({ pid }: { pid: string }) {
                     padding: '2px 6px',
                     cursor: 'pointer',
                     borderRadius: 4,
-                    background: i === activeLine ? 'rgba(79,140,255,0.25)' : 'transparent',
+                    background: i === activeLine ? 'var(--accent-soft)' : 'transparent',
                   }}
                 >
                   <span className="hint" style={{ minWidth: 44, textAlign: 'right' }}>

@@ -1,4 +1,4 @@
-# Beatcut — server deployment.
+# ClipGroove — server deployment.
 #
 # 1. Edit the volumes below to point at YOUR host folders (footage + project storage).
 # 2. (For agy) put KEYRING_PASSWORD=... in a .env file next to this one.
@@ -7,10 +7,10 @@
 # Full guide: docs/DEPLOY.md
 
 services:
-  beatcut:
+  clipgroove:
     build: .
-    image: beatcut:latest
-    container_name: beatcut
+    image: clipgroove:latest
+    container_name: clipgroove
     restart: unless-stopped
     ports:
       - "8765:8765"          # app at http://<server-ip>:8765
@@ -35,15 +35,15 @@ services:
       # originals; the app never modifies them). Add one line per source folder.
       - /srv/videos:/media/videos:ro
       # Project storage folder (where .montage-cache/ + montage.db are written).
-      - /srv/beatcut-projects:/data/projects
+      - /srv/clipgroove-projects:/data/projects
 
       # agy OAuth keyring + scratch — keeps the one-time login across restarts.
-      - beatcut-agy:/root/.local/share
-      - beatcut-gemini:/root/.gemini
+      - clipgroove-agy:/root/.local/share
+      - clipgroove-gemini:/root/.gemini
       # Model caches (Whisper / insightface) so they don't re-download each start.
-      - beatcut-cache:/root/.cache
+      - clipgroove-cache:/root/.cache
 
 volumes:
-  beatcut-agy:
-  beatcut-gemini:
-  beatcut-cache:
+  clipgroove-agy:
+  clipgroove-gemini:
+  clipgroove-cache:

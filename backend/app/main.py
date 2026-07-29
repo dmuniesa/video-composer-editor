@@ -38,7 +38,7 @@ def _configure_logging() -> None:
 
 _configure_logging()
 
-app = FastAPI(title="Beatcut")
+app = FastAPI(title="ClipGroove")
 
 app.add_middleware(
     CORSMiddleware,

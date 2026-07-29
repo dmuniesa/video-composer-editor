@@ -38,7 +38,7 @@ volumes:
   # Your footage (read-only) — mount one line per source folder:
   - /srv/videos:/media/videos:ro
   # Where projects are stored (montage.db + .montage-cache/):
-  - /srv/beatcut-projects:/data/projects
+  - /srv/clipgroove-projects:/data/projects
 ```
 
 Then build and start:
@@ -84,7 +84,7 @@ agy). The panel auto-checks the sign-in state; on the server it will say
 shows the Google authorization URL. Open that URL in a browser where you're signed
 in to Google, approve, and **paste the code it gives you back** into the box →
 **Complete**. The chip flips to **signed in** and the token is stored in the
-`beatcut-agy` volume (it survives restarts).
+`clipgroove-agy` volume (it survives restarts).
 
 Then **Settings → Save & test AI** should report `ok`.
 
@@ -92,7 +92,7 @@ Then **Settings → Save & test AI** should report `ok`.
 a CLI fallback — run the login interactively in the container:
 
 ```bash
-docker compose exec beatcut bash
+docker compose exec clipgroove bash
 # inside:
 eval "$(dbus-launch --sh-syntax)"
 export DBUS_SESSION_BUS_ADDRESS
@@ -156,10 +156,10 @@ Two things to keep in mind when running in a container:
 | Volume | Host path | Contents |
 |---|---|---|
 | `./config` (bind) | `<repo>/config/` | `settings.json`, `projects.json` (the project registry) |
-| your storage | `/srv/beatcut-projects` (example) | Per-project `.montage-cache/` + `montage.db` (SQLite) |
-| `beatcut-agy` (named) | Docker volume | agy OAuth keyring (the login) |
-| `beatcut-gemini` (named) | Docker volume | agy scratch/config |
-| `beatcut-cache` (named) | Docker volume | Whisper + insightface model caches |
+| your storage | `/srv/clipgroove-projects` (example) | Per-project `.montage-cache/` + `montage.db` (SQLite) |
+| `clipgroove-agy` (named) | Docker volume | agy OAuth keyring (the login) |
+| `clipgroove-gemini` (named) | Docker volume | agy scratch/config |
+| `clipgroove-cache` (named) | Docker volume | Whisper + insightface model caches |
 
 **Backup:** copy `./config/` and your project storage folder. Each project's
 database is a single SQLite file
@@ -183,12 +183,12 @@ HTTPS, put a reverse proxy in front. With [Caddy](https://caddyserver.com):
 
 ```caddyfile
 montage.example.com {
-    reverse_proxy beatcut:8765
+    reverse_proxy clipgroove:8765
 }
 ```
 
 Add a `caddy` service to `docker-compose.yml` on the same network, map ports
-`80,443`, and point it at `beatcut:8765`. Caddy issues and renews the Let's Encrypt
+`80,443`, and point it at `clipgroove:8765`. Caddy issues and renews the Let's Encrypt
 certificate automatically. (Not included by default — the chosen deployment is
 LAN/port-based.)
 

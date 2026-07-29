@@ -45,7 +45,7 @@ function ProjectShell() {
       <nav className="app-nav">
         <Link to="/" className="brand" title="All projects">
           <img src="/favicon.svg" alt="" className="brand-icon" />
-          Beatcut
+          ClipGroove
         </Link>
         <NavLink to={`/p/${pid}/setup`}>Setup</NavLink>
         <NavLink to={`/p/${pid}/review`}>Review</NavLink>

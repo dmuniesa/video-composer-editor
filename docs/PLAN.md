@@ -1,8 +1,8 @@
-# Video Montage → Premiere Pro Project Generator
+# Video Montage → Editor Project Generator
 
 ## Context
 
-The user records many vacation videos and later builds a music montage in Adobe Premiere Pro. Today that means manually reviewing dozens of clips, picking the good parts, and assembling them against a song. This project builds a **locally-run web app** (empty repo, greenfield) that automates the tedious parts:
+The user records many vacation videos and later builds a music montage in their video editor (Premiere Pro, DaVinci Resolve or Final Cut Pro). Today that means manually reviewing dozens of clips, picking the good parts, and assembling them against a song. This project builds a **locally-run web app** (empty repo, greenfield) that automates the tedious parts:
 
 1. Scan a local directory of videos, extract frames per video, and have **Gemini (via Antigravity CLI `agy`)** describe, rate, and hashtag each clip.
 2. A **review page** where the user previews each video, rates it Lightroom-style (stars + reject), batch-rates multi-selections, and marks the interesting part(s) with in/out points.

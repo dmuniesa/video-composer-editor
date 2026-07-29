@@ -1,7 +1,7 @@
 [project]
 name = "video-montage-composer"
 version = "0.1.0"
-description = "Turn a folder of vacation videos + a song into an Adobe Premiere Pro project, with AI-assisted clip analysis and montage."
+description = "Turn a folder of vacation videos + a song into a video editor project, with AI-assisted clip analysis and montage."
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.110",

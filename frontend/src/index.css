@@ -1,13 +1,17 @@
 :root {
   color-scheme: dark;
-  --bg: #16181d;
-  --bg-panel: #1e2128;
-  --bg-elevated: #262a33;
-  --border: #333845;
-  --text: #e4e7ee;
-  --text-dim: #9aa1b0;
-  --accent: #4f8cff;
-  --accent-soft: rgba(79, 140, 255, 0.18);
+  /* Defaults mirror the "cyan" theme in src/lib/theme.ts so the first paint is
+     correct before JS applies the user's saved theme. Keep these in sync with
+     themes.cyan.tokens. */
+  --bg: #07111a;
+  --bg-panel: #0d1b26;
+  --bg-elevated: #16273a;
+  --border: #1f3a4d;
+  --text: #e6f0f4;
+  --text-dim: #7e93a4;
+  --accent: #0d9488;
+  --accent-hover: #14b8a6;
+  --accent-soft: rgba(13, 148, 136, 0.18);
   --star: #f3c245;
   --danger: #e5534b;
   --ok: #4fbf67;
@@ -121,7 +125,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   text-align: center;
   padding: 56px 24px 48px;
   background:
-    radial-gradient(600px 280px at 50% -40px, rgba(79, 140, 255, 0.16), transparent 70%);
+    radial-gradient(600px 280px at 50% -40px, var(--accent-soft), transparent 70%);
 }
 .hero-logo { width: 64px; height: 64px; display: block; margin: 0 auto 20px; }
 .hero-badge {
@@ -135,7 +139,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   font-weight: 800; letter-spacing: -0.025em;
 }
 .home-hero h1 .grad {
-  background: linear-gradient(92deg, var(--accent), #9b6fd0 90%);
+  background: linear-gradient(92deg, var(--accent), var(--accent-hover) 90%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .hero-sub {
@@ -177,6 +181,7 @@ button.primary.big:hover { filter: brightness(1.12); }
   display: flex; align-items: center; justify-content: center; font-size: 18px;
   background: var(--accent-soft);
 }
+.project-icon svg { width: 20px; height: 20px; color: var(--accent); }
 .project-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .project-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-path {
@@ -284,7 +289,7 @@ button.primary.big:hover { filter: brightness(1.12); }
   padding: 0 5px; border-radius: 4px; font-size: 12px;
 }
 .guide-content .callout {
-  background: var(--accent-soft); border: 1px solid rgba(79, 140, 255, 0.35);
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; font-size: 13px;
 }
 kbd {
@@ -576,7 +581,7 @@ kbd {
 .trimbar img { display: block; width: 100%; height: auto; opacity: 0.85; }
 .trimbar .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
 .trimbar .range { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); border: 1px solid var(--accent); }
-.trimbar .range.active { background: rgba(79,140,255,0.35); }
+.trimbar .range.active { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .trimbar .handle { position: absolute; top: 0; bottom: 0; width: 8px; background: var(--accent); cursor: ew-resize; }
 .trimbar .handle.in { left: -1px; border-radius: 4px 0 0 4px; }
 .trimbar .handle.out { right: -1px; border-radius: 0 4px 4px 0; }
@@ -798,7 +803,7 @@ kbd {
 .tb-toggle.active {
   color: var(--accent);
   background: var(--accent-soft);
-  border-color: rgba(79, 140, 255, 0.55);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .tb-sep { width: 1px; height: 18px; background: var(--border); flex: none; }
@@ -1152,4 +1157,86 @@ kbd {
 .toast {
   position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);
   background: var(--danger); color: #fff; border-radius: 8px; padding: 8px 16px; z-index: 100;
+}
+
+/* ---- home: motion + new sections (ClipGroove landing) ---- */
+
+/* entrance on load (hero is above the fold, no observer needed) */
+@keyframes cgFadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.home-hero > * { animation: cgFadeUp .6s ease both; }
+.home-hero > *:nth-child(1) { animation-delay: .05s; }
+.home-hero > *:nth-child(2) { animation-delay: .12s; }
+.home-hero > *:nth-child(3) { animation-delay: .19s; }
+.home-hero > *:nth-child(4) { animation-delay: .26s; }
+.home-hero > *:nth-child(5) { animation-delay: .33s; }
+.home-hero > *:nth-child(6) { animation-delay: .40s; }
+
+/* reveal on scroll (below the fold) — toggled by useReveal() adding .reveal-in */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s ease; }
+.reveal.reveal-in { opacity: 1; transform: none; }
+/* a container whose direct children stagger in (set --i per child) */
+.stagger > * { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; transition-delay: calc(var(--i, 0) * 70ms); }
+.stagger.reveal-in > * { opacity: 1; transform: none; }
+
+/* hover micro-interactions */
+.step-card { transition: border-color .15s ease, transform .15s ease, background .15s ease; }
+.step-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+.step-icon { transition: background .15s ease, transform .15s ease; }
+.step-card:hover .step-icon { background: var(--accent-soft); transform: scale(1.06); }
+
+/* animated equalizer — echoes the logo bars, sells the "groove/beat" idea */
+@keyframes cgEq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.eq {
+  display: flex; align-items: flex-end; justify-content: center; gap: 5px;
+  height: 46px; width: max-content; margin: 36px auto 0;
+}
+.eq i {
+  width: 5px; border-radius: 3px; background: var(--accent); opacity: .85;
+  transform-origin: bottom; transform: scaleY(.5);
+  animation: cgEq 1s ease-in-out infinite;
+}
+.eq i:nth-child(1)  { height: 55%; animation-delay: 0s; }
+.eq i:nth-child(2)  { height: 80%; animation-delay: .12s; }
+.eq i:nth-child(3)  { height: 95%; animation-delay: .24s; }
+.eq i:nth-child(4)  { height: 70%; animation-delay: .36s; }
+.eq i:nth-child(5)  { height: 90%; animation-delay: .48s; }
+.eq i:nth-child(6)  { height: 60%; animation-delay: .60s; }
+.eq i:nth-child(7)  { height: 85%; animation-delay: .72s; }
+.eq i:nth-child(8)  { height: 75%; animation-delay: .84s; }
+.eq i:nth-child(9)  { height: 95%; animation-delay: .96s; }
+.eq i:nth-child(10) { height: 65%; animation-delay: 1.08s; }
+.eq i:nth-child(11) { height: 80%; animation-delay: 1.20s; }
+.eq i:nth-child(12) { height: 55%; animation-delay: 1.32s; }
+.eq i:nth-child(13) { height: 70%; animation-delay: 1.44s; }
+
+/* "Why ClipGroove" highlights */
+.feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.feat-card {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 16px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--border);
+  transition: border-color .15s ease, transform .15s ease;
+}
+.feat-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+.feat-ic {
+  flex: none; width: 36px; height: 36px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.feat-ic svg { width: 19px; height: 19px; }
+.feat-card h3 { margin: 1px 0 4px; font-size: 14px; }
+.feat-card p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+
+/* closing CTA band */
+.cta-band {
+  text-align: center; padding: 42px 24px; margin-top: 10px; border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.cta-band h2 { margin: 0 0 18px; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.02em; }
+
+/* respect users who opt out of motion */
+@media (prefers-reduced-motion: reduce) {
+  .home-hero > *, .eq i { animation: none !important; }
+  .reveal, .stagger > * { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .eq i { transform: scaleY(.7); }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
+import { useTheme, type ThemeId } from '../lib/theme'
 import type { AppSettings } from '../lib/types'
 
 /** Global app settings: AI provider + frame extraction. Also offers a
@@ -26,6 +27,10 @@ export default function SettingsPage({ pid }: { pid?: string }) {
   // them in settings.ai.agy_models so they survive a page reload.
   const [modelsBusy, setModelsBusy] = useState(false)
   const [modelsMsg, setModelsMsg] = useState('')
+
+  // App color theme (cyan / violet / classic). Lives outside AppSettings: it's a
+  // pure client-side preference, persisted in localStorage and applied instantly.
+  const { themeId, setThemeId, themes } = useTheme()
 
   useEffect(() => {
     api.settings().then(setSettings).catch((e) => setStatus(e.message))
@@ -227,6 +232,24 @@ export default function SettingsPage({ pid }: { pid?: string }) {
 
   return (
     <div className="setup-page">
+      <div className="panel">
+        <h2>Appearance</h2>
+        <p className="hint">
+          Color theme for the whole app — buttons, accents and the timeline waveform
+          all follow it. Your choice is remembered on this device.
+        </p>
+        <div className="settings-grid">
+          <label>Theme</label>
+          <select value={themeId} onChange={(e) => setThemeId(e.target.value as ThemeId)}>
+            {Object.entries(themes).map(([id, t]) => (
+              <option key={id} value={id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       <div className="panel">
         <div className="panel-title-row">
           <h2>AI provider</h2>

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
+import { useReveal } from '../lib/useReveal'
 import FileBrowser from '../components/FileBrowser'
-import { IcClose, IcFolder, IcMore, IcTrash } from '../components/icons'
+import { IcClapper, IcClose, IcFolder, IcMonitor, IcMore, IcMusic, IcSparkles, IcTrash } from '../components/icons'
 
 const STEPS = [
   {
@@ -33,12 +34,35 @@ const STEPS = [
   {
     icon: '📤',
     title: 'Export',
-    text: 'One click gives you a ready sequence for Premiere Pro, DaVinci Resolve or Final Cut Pro.',
+    text: 'One click gives you a ready sequence for your editor — Premiere Pro, DaVinci Resolve or Final Cut Pro.',
+  },
+]
+
+const FEATURES = [
+  {
+    icon: <IcMonitor />,
+    title: '100% local',
+    text: 'Footage, models and your projects stay on your machine — nothing is uploaded unless you pick a cloud provider.',
+  },
+  {
+    icon: <IcSparkles />,
+    title: 'AI-rated clips',
+    text: 'Every clip is described, scored and tagged automatically, so you cull and pick the best moments in seconds.',
+  },
+  {
+    icon: <IcMusic />,
+    title: 'Beat-synced',
+    text: 'Your song is analyzed for BPM, beats and sections, and clips snap to the groove on a real multi-track timeline.',
   },
 ]
 
 export default function HomePage() {
   const navigate = useNavigate()
+  // Reveal-on-scroll anchors for the below-the-fold sections (see lib/useReveal).
+  const recentRef = useReveal()
+  const howRef = useReveal()
+  const featuresRef = useReveal()
+  const ctaRef = useReveal()
   const [recent, setRecent] = useState<{ id: string; video_dir: string; name: string }[]>([])
   const [browsing, setBrowsing] = useState<null | 'new' | 'import' | 'move'>(null)
   const [error, setError] = useState('')
@@ -164,7 +188,7 @@ export default function HomePage() {
       <nav className="home-nav">
         <span className="brand">
           <img src="/favicon.svg" alt="" className="brand-icon" />
-          Beatcut
+          ClipGroove
         </span>
         <span className="spacer" />
         <Link to="/guide">Guide</Link>
@@ -172,16 +196,16 @@ export default function HomePage() {
       </nav>
 
       <header className="home-hero">
-        <img src="/favicon.svg" alt="Beatcut" className="hero-logo" />
+        <img src="/favicon.svg" alt="ClipGroove" className="hero-logo" />
         <div className="hero-badge">Runs 100% on your machine</div>
         <h1>
-          From a folder of clips to a<br />
-          <span className="grad">Premiere-ready montage</span>
+          Scan, rate and cut your clips<br />
+          <span className="grad">to the beat of your song</span>
         </h1>
         <p className="hero-sub">
           Scan your footage, let AI rate and describe every clip, cut them to the beat of your
-          song on a real timeline, and export straight to Premiere Pro, DaVinci Resolve or Final
-          Cut Pro.
+          song on a real timeline, and export straight to your NLE — Premiere Pro, DaVinci Resolve
+          or Final Cut Pro.
         </p>
         <div className="hero-actions">
           {!browsing && (
@@ -197,6 +221,11 @@ export default function HomePage() {
           <Link to="/guide" className="ghost-link">
             Read the guide →
           </Link>
+        </div>
+        <div className="eq" aria-hidden="true">
+          {Array.from({ length: 13 }, (_, i) => (
+            <i key={i} />
+          ))}
         </div>
       </header>
 
@@ -272,16 +301,17 @@ export default function HomePage() {
         {recent.length > 0 && (
           <section>
             <h2 className="section-title">Recent projects</h2>
-            <div className="project-grid">
-              {recent.map((r) => (
-                <ProjectCard
-                  key={r.id}
-                  project={r}
-                  onOpen={() => navigate(`/p/${r.id}/setup`)}
-                  onMove={() => chooseMove(r)}
-                  onRemove={() => removeFromList(r)}
-                  onDelete={() => deleteFiles(r)}
-                />
+            <div ref={recentRef} className="project-grid stagger">
+              {recent.map((r, i) => (
+                <div key={r.id} style={{ '--i': i } as CSSProperties}>
+                  <ProjectCard
+                    project={r}
+                    onOpen={() => navigate(`/p/${r.id}/setup`)}
+                    onMove={() => chooseMove(r)}
+                    onRemove={() => removeFromList(r)}
+                    onDelete={() => deleteFiles(r)}
+                  />
+                </div>
               ))}
             </div>
           </section>
@@ -289,9 +319,9 @@ export default function HomePage() {
 
         <section>
           <h2 className="section-title">How it works</h2>
-          <div className="steps-grid">
+          <div ref={howRef} className="steps-grid stagger">
             {STEPS.map((s, i) => (
-              <div key={s.title} className="step-card">
+              <div key={s.title} className="step-card" style={{ '--i': i } as CSSProperties}>
                 <div className="step-head">
                   <span className="step-icon">{s.icon}</span>
                   <span className="step-num">{i + 1}</span>
@@ -302,6 +332,28 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+
+        <section>
+          <h2 className="section-title">Why ClipGroove</h2>
+          <div ref={featuresRef} className="feat-grid stagger">
+            {FEATURES.map((f, i) => (
+              <div key={f.title} className="feat-card" style={{ '--i': i } as CSSProperties}>
+                <span className="feat-ic">{f.icon}</span>
+                <div>
+                  <h3>{f.title}</h3>
+                  <p>{f.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <div ref={ctaRef} className="cta-band reveal">
+          <h2>Ready to cut your first montage?</h2>
+          <button className="primary big" onClick={() => navigate('/new')}>
+            ＋ New project
+          </button>
+        </div>
       </div>
 
       <footer className="home-footer">
@@ -374,7 +426,9 @@ function ProjectCard({
         if (e.key === 'Enter' || e.key === ' ') onOpen()
       }}
     >
-      <span className="project-icon">🎬</span>
+      <span className="project-icon">
+        <IcClapper />
+      </span>
       <span className="project-meta">
         <span className="project-name">{project.name}</span>
         <span className="project-path">{project.video_dir}</span>

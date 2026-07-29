@@ -222,6 +222,15 @@ export const IcFilm = () => (
   </svg>
 )
 
+/** clapperboard — home project cards */
+export const IcClapper = () => (
+  <svg {...base}>
+    <rect x="3" y="9" width="18" height="12" rx="1.5" />
+    <path d="M3.5 9 5.5 4h13L20.5 9" />
+    <path d="M8.5 9 10 4M12.5 9 14 4M16.5 9 18 4" />
+  </svg>
+)
+
 export const IcStar = ({ filled }: { filled?: boolean }) => (
   <svg {...base}>
     <path
