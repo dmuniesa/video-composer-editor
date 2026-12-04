@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vinílico planta primera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool: precise, calm, a carpenter's working sheet
+   IDEA an architect's plan on white paper with oak planks laid over it
+   PICTURE the live plan: walls as dark poché, every tramo dimensioned, planks drawn piece by piece
+   COLOUR white paper, graphite ink, oak #d2a66c / #ecd8b4, vermilion for problems, amber for warnings, one blue for selection
+   TYPE Barlow Condensed (plan lettering) + Barlow
+   LAYOUT laptop: canvas fills the left, 390px panel right; phone: canvas 60svh on top, panel below */
+:root{color-scheme:light;--bg:#ffffff;--panel:#f5f3ef;--ink:#1c1e21;--mute:#61646a;--line:#dcd7ce;--wall:#3a3c40;--floor:#ffffff;--off:#eceae5;--oak:#d2a66c;--oak2:#efdcbb;--joint:#8a6a3f;--mamp:#6b4524;--bad:#e2401c;--warn:#efa52f;--acc:#1f5fbf;--field:#ffffff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141517;--panel:#1b1c1f;--ink:#ecebe7;--mute:#a2a4a9;--line:#35373c;--wall:#8e9096;--floor:#232529;--off:#1a1b1d;--oak:#a87b45;--oak2:#6f5636;--joint:#d8b98d;--mamp:#c48a52;--bad:#ff5a34;--warn:#f0b040;--acc:#7fb0ff;--field:#232529}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141517;--panel:#1b1c1f;--ink:#ecebe7;--mute:#a2a4a9;--line:#35373c;--wall:#8e9096;--floor:#232529;--off:#1a1b1d;--oak:#a87b45;--oak2:#6f5636;--joint:#d8b98d;--mamp:#c48a52;--bad:#ff5a34;--warn:#f0b040;--acc:#7fb0ff;--field:#232529}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,"Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+h1,h2,h3,.big,.tabs button{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:26px;line-height:1.05;margin:0;letter-spacing:-.01em;font-weight:700}
+header p{margin:0;color:var(--mute);font-size:14px}
+.tabs{display:flex;gap:4px;margin-left:auto}
+.tabs button{font-size:18px;font-weight:600;padding:8px 18px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools{display:flex;gap:4px}
+button{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:var(--field);border-radius:6px;padding:6px 10px;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.tabs button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
+#stage{position:relative;min-height:0;overflow:hidden;touch-action:none;background:var(--bg)}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}
+.zoom .btn{min-width:44px;min-height:44px;font-size:18px}
+#hint{position:absolute;left:12px;top:10px;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:3px 8px;border-radius:4px;max-width:calc(100% - 24px)}
+#legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;background:color-mix(in srgb,var(--bg) 88%,transparent);padding:6px 10px;border-radius:6px;max-width:calc(100% - 200px)}
+#legend i{display:inline-block;width:14px;height:10px;border:1px solid var(--joint);margin-right:5px;vertical-align:-1px}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:6px;line-height:1.35;max-width:240px;z-index:3}
+aside{overflow:auto;border-left:1px solid var(--line);background:var(--panel);padding:14px 16px 40px}
+h2{font-size:20px;margin:18px 0 8px;font-weight:700;line-height:1.1}
+h2:first-child{margin-top:0}
+h3{font-size:17px;margin:14px 0 6px;font-weight:600}
+.small{font-size:13px;color:var(--mute);margin:4px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+ul.els{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ul.els li{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid var(--line)}
+ul.els li.sel{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+ul.els .nm{background:none;border:0;text-align:left;padding:6px 0;cursor:pointer;font-weight:500}
+ul.els .ar{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.sw{width:12px;height:12px;border-radius:2px;border:1px solid var(--joint)}
+.sw.room{background:var(--oak2)}.sw.door{background:var(--floor)}.sw.hole{background:var(--mamp)}.sw.obst{background:var(--wall)}
+label.chk{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}
+input[type=text],select,textarea{font:16px Barlow,system-ui,sans-serif;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:5px 7px;min-height:36px}
+textarea{width:100%;min-height:110px;font-size:13px;font-family:ui-monospace,monospace}
+.edit{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.edit .meta{font-size:13px;color:var(--mute);margin:6px 0 2px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:3px 4px;text-align:left;font-weight:400}
+th{font-size:13px;color:var(--mute)}
+table.tr td{border-bottom:1px solid var(--line)}
+table.tr tr.on{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+table.tr input{width:84px;text-align:right}
+table.tr .ix{color:var(--mute);font-size:13px;width:22px}
+.dir{display:inline-block;transform:rotate(var(--a));font-size:16px;line-height:1}
+.pm{white-space:nowrap}.pm button{width:34px;min-height:34px;border:1px solid var(--line);background:var(--field);border-radius:5px;cursor:pointer}
+.ang{font-size:12px;color:var(--bad);white-space:nowrap}
+table.vx input{width:76px;text-align:right}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.fld{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mute)}
+.fld input,.fld select{width:100%;color:var(--ink)}
+.full{grid-column:1/-1}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fig1{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.fig1 .big{font-size:30px;font-weight:700;line-height:1;white-space:nowrap}
+.fig1 span{font-size:13px;color:var(--mute)}
+.fig1.alert .big{color:var(--bad)}
+#w1chart{margin-top:8px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:84px;border-bottom:1px solid var(--mute)}
+.bars button{flex:1;border:0;padding:0;background:var(--oak);cursor:pointer;min-height:2px;border-radius:2px 2px 0 0}
+.bars button.cur{background:var(--acc)}.bars button.best{outline:2px solid var(--ink);outline-offset:1px}
+.bars button:hover{filter:brightness(.85)}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+ol.probs{margin:0;padding-left:20px;font-size:14px}
+ol.probs li{margin:3px 0;cursor:pointer}
+ol.probs li:hover{text-decoration:underline}
+ol.probs .b{color:var(--bad);font-weight:600}ol.probs .w{color:var(--warn);font-weight:600}
+.selcard{margin-top:10px;padding:10px;border:2px solid var(--acc);border-radius:8px;background:var(--bg)}
+.scroll{overflow-x:auto}
+table.cuts{font-size:13px}table.cuts td{border-bottom:1px solid var(--line);white-space:nowrap}table.cuts td.n{text-align:right;font-variant-numeric:tabular-nums}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;padding:6px 0}
+.notes{font-size:14px;padding-left:18px;margin:6px 0}
+.notes li{margin:4px 0}
+.err{color:var(--bad);font-weight:600}
+@media (max-width:860px){
+body{display:block;height:auto;overflow:auto}
+main{display:block}
+#stage{height:60svh;border-bottom:1px solid var(--line)}
+aside{border-left:0}
+.tabs{margin-left:0}
+#legend{max-width:calc(100% - 24px);bottom:64px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Suelo vinílico · planta primera</h1><p id="sub">Lama de 122 × 18 cm visibles</p></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="t-plan" aria-selected="true">Plano</button>
+    <button role="tab" id="t-lay" aria-selected="false">Colocación</button>
+  </nav>
+  <div class="tools"><button class="btn" id="undo" title="Deshacer (Ctrl+Z)">Deshacer</button><button class="btn" id="redo" title="Rehacer (Ctrl+Y)">Rehacer</button></div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="cv" aria-label="Plano de la planta primera"></canvas>
+    <div id="hint"></div>
+    <div id="legend" hidden><span><i style="background:var(--oak)"></i>Lama entera</span><span><i style="background:var(--oak2)"></i>Cortada</span><span><i style="background:var(--warn)"></i>Muesca estrecha</span><span><i style="background:var(--bad)"></i>Recorte demasiado pequeño</span><span><i style="background:var(--mamp)"></i>Mamperlán</span></div>
+    <div id="tip" hidden></div>
+    <div class="zoom"><button class="btn" id="zin" aria-label="Acercar">+</button><button class="btn" id="zout" aria-label="Alejar">−</button><button class="btn" id="zfit">Ajustar</button></div>
+  </div>
+  <aside>
+    <section id="p-plan">
+      <h2>Plano medido</h2>
+      <p class="small">Todo en cm, con origen en la esquina interior superior izquierda de la habitación 5. Puedes escribir 417, 26,5 o 4'17m. Toca una estancia para ver y ajustar cada tramo.</p>
+      <div class="row"><button class="btn" data-add="room">+ Estancia</button><button class="btn" data-add="door">+ Paso de puerta</button><button class="btn" data-add="hole">+ Hueco</button><button class="btn" data-add="obst">+ Obstáculo</button></div>
+      <ul class="els" id="els" style="margin-top:10px"></ul>
+      <div id="ed"></div>
+      <details>
+        <summary>Cómo he interpretado tu croquis</summary>
+        <ul class="notes">
+          <li>Tabiques de 10 cm. Hab. 5 de 417 × 390, tabique y hab. 4 de 300: ancho interior total 727.</li>
+          <li>Hab. 4: 285 por el lado del tabique y 78 más en la parte de la derecha (mocheta de 15 cm junto a la escalera).</li>
+          <li>Hueco de escalera: 106 + 91 = 197 de ancho y 389 − 115 = 274 de largo. Pasillo de 101,5 arriba y 100,5 abajo (1 cm de desviación). Si en obra son 5 cm, mueve el vértice inferior izquierdo del hueco.</li>
+          <li>Baño 3 con su pared derecha en línea con el tabique hab. 5/hab. 4; el 2,07 lo he tomado hasta la cara del tabique entre baños.</li>
+          <li>Hab. 2: 357 + armario de 81 = 438; así el tabique hab. 2/hab. 3 queda 18 cm a la derecha del pasillo, y cuadra con los 282 de la hab. 3 y los 300 del distribuidor.</li>
+          <li>Pilares: 23 × 45 en la esquina de la hab. 5; 26 × 33 en el tabique a 130 del fondo; 20 × 28 en la esquina de la hab. 4.</li>
+          <li>No he podido cuadrar el 1,23 y 1,25 del baño 3 ni el 0,14 de la escalera: la puerta del baño 3 está puesta a ojo. Los baños van excluidos (márcalos si también llevan vinílico).</li>
+        </ul>
+      </details>
+      <details>
+        <summary>Guardar o cargar el plano</summary>
+        <p class="small">Se guarda solo en este navegador. Para pasarlo a otro sitio, copia el JSON.</p>
+        <div class="row"><button class="btn" id="cpjson">Copiar JSON</button><button class="btn" id="dljson">Descargar</button><label class="btn" for="fjson">Abrir archivo</label><input type="file" id="fjson" accept=".json,application/json" hidden></div>
+        <textarea id="tajson" placeholder="Pega aquí un JSON guardado" style="margin-top:8px"></textarea>
+        <div class="row" style="margin-top:6px"><button class="btn" id="apjson">Cargar JSON pegado</button><button class="btn" id="reset">Restaurar mi plano original</button></div>
+        <p class="small" id="jsonmsg"></p>
+      </details>
+    </section>
+    <section id="p-lay" hidden>
+      <h2>Arranque</h2>
+      <div class="grid2">
+        <label class="fld full">Tramo de referencia (la primera fila va paralela a él)<select id="L-ref"></select></label>
+        <div class="full row"><button class="btn" id="pickref">Elegir tramo en el plano</button></div>
+        <label class="fld">Dirección de las lamas<select id="L-dir" data-k="dir"><option value="par">Paralela al tramo</option><option value="perp">Perpendicular</option></select></label>
+        <label class="fld">Mamperlán (cm)<input type="text" inputmode="decimal" id="L-mamp" data-k="mamp"></label>
+        <label class="fld">Ancho primera fila (cm)<input type="text" inputmode="decimal" id="L-w1" data-k="w1"></label>
+        <div class="fld" id="w1sum" style="justify-content:flex-end"></div>
+        <div class="full"><button class="btn pri" id="optw1">Buscar el mejor ancho de primera fila</button><div id="w1chart"></div></div>
+      </div>
+      <h2>Lama y criterios</h2>
+      <div class="grid2">
+        <label class="fld">Largo de lama (cm)<input type="text" inputmode="decimal" id="L-plankL" data-k="plankL"></label>
+        <label class="fld">Ancho de lama (cm)<input type="text" inputmode="decimal" id="L-plankW" data-k="plankW"></label>
+        <label class="fld">Tira mínima admisible (cm)<input type="text" inputmode="decimal" id="L-minRip" data-k="minRip"></label>
+        <label class="fld">Pieza mínima de largo (cm)<input type="text" inputmode="decimal" id="L-minLen" data-k="minLen"></label>
+        <label class="fld">Desfase mínimo entre juntas (cm)<input type="text" inputmode="decimal" id="L-minStag" data-k="minStag"></label>
+        <label class="fld">Junta perimetral en paredes (cm)<input type="text" inputmode="decimal" id="L-gap" data-k="gap"></label>
+        <label class="fld">Grueso de corte (cm)<input type="text" inputmode="decimal" id="L-kerf" data-k="kerf"></label>
+        <label class="fld">Margen de compra (%)<input type="text" inputmode="decimal" id="L-waste" data-k="waste"></label>
+        <label class="fld">Lamas por caja<input type="text" inputmode="decimal" id="L-perBox" data-k="perBox" placeholder="mira tu caja"></label>
+        <label class="fld">Precisión del cálculo<select id="L-res" data-k="res"><option value="1">1 cm (rápido)</option><option value="0.5">0,5 cm</option><option value="0.25">0,25 cm (lento)</option></select></label>
+      </div>
+      <h2>Resultado</h2>
+      <div id="res"></div>
+      <div id="selinfo"></div>
+      <h3>Avisos</h3>
+      <ol class="probs" id="probs"></ol>
+      <details>
+        <summary>Lista de cortes</summary>
+        <div class="row" style="margin:6px 0"><button class="btn" id="cpcsv">Copiar CSV</button><span class="small" id="csvmsg"></span></div>
+        <div class="scroll"><table class="cuts" id="cuts"></table></div>
+      </details>
+      <details>
+        <summary>Orden de colocación</summary>
+        <ul class="notes" id="howto"></ul>
+      </details>
+    </section>
+  </aside>
+</main>
+<script>
+{
+'use strict';
+const $=s=>document.querySelector(s);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=1)=>Number.isFinite(n)?(Math.round(n*10**d)/10**d).toLocaleString('es-ES',{maximumFractionDigits:d}):'–';
+function parseLen(str){
+  let s=String(str).trim().toLowerCase().replace(/\s+/g,'');
+  if(!s)return NaN;
+  let mul=1;
+  if(s.endsWith('cm')){s=s.slice(0,-2)}
+  else if(s.endsWith('mm')){s=s.slice(0,-2);mul=.1}
+  else if(s.endsWith('m')||s.includes("'")||s.includes('’')){s=s.replace(/m$/,'');mul=100}
+  s=s.replace(/['’,]/g,'.');
+  if(!/^-?\d*\.?\d+$/.test(s))return NaN;
+  return parseFloat(s)*mul;
+}
+const TYPES={room:'Estancia',door:'Paso de puerta',hole:'Hueco (escalera)',obst:'Obstáculo'};
+const DEF={elements:[
+  {id:'h5',name:'Habitación 5',type:'room',inc:true,ref:16.18,pts:[[0,0],[417,0],[417,130],[391,130],[391,163],[417,163],[417,390],[23,390],[23,345],[0,345]]},
+  {id:'h4',name:'Habitación 4',type:'room',inc:true,ref:9.83,pts:[[427,0],[727,0],[727,335],[707,335],[707,363],[528,363],[528,285],[427,285]]},
+  {id:'dist',name:'Distribuidor y escalera',type:'room',inc:true,ref:12.98,pts:[[427,285],[513,285],[513,373],[727,373],[727,762],[427,762]]},
+  {id:'b2',name:'Baño 2',type:'room',inc:false,ref:6.56,pts:[[0,400],[197,400],[197,720],[0,720]]},
+  {id:'b3',name:'Baño 3',type:'room',inc:false,ref:5.19,pts:[[207,400],[417,400],[417,659],[207,659]]},
+  {id:'h2',name:'Habitación 2',type:'room',inc:true,ref:18.52,pts:[[0,730],[207,730],[207,669],[417,669],[417,762],[357,762],[357,1132],[0,1132]]},
+  {id:'arm',name:'Armario hab. 2',type:'room',inc:true,pts:[[357,772],[435,772],[435,1132],[357,1132]]},
+  {id:'h3',name:'Habitación 3',type:'room',inc:true,ref:10.8,pts:[[445,772],[727,772],[727,1132],[445,1132]]},
+  {id:'p5',name:'Paso hab. 5',type:'door',inc:true,pts:[[417,285],[427,285],[427,390],[417,390]]},
+  {id:'p2',name:'Paso hab. 2',type:'door',inc:true,pts:[[417,669],[427,669],[427,762],[417,762]]},
+  {id:'p3',name:'Paso hab. 3',type:'door',inc:true,pts:[[445,762],[538,762],[538,772],[445,772]]},
+  {id:'pb2',name:'Paso baño 2',type:'door',inc:false,pts:[[55,720],[146,720],[146,730],[55,730]]},
+  {id:'pb3',name:'Paso baño 3',type:'door',inc:false,pts:[[417,495],[427,495],[427,575],[417,575]]},
+  {id:'esc',name:'Hueco escalera',type:'hole',inc:true,pts:[[528.5,373],[727,373],[727,647],[527.5,647]]}
+],lay:{refEl:'esc',refEdge:3,dir:'par',plankL:122,plankW:18,mamp:5,w1:13,gap:.5,minRip:6,minLen:30,minStag:30,kerf:.3,res:.5,waste:7,perBox:'',manual:{}}};
+const LS='vinilo-planta1-v1';
+function load(){
+  try{const o=JSON.parse(localStorage.getItem(LS));if(valid(o))return {elements:o.elements,lay:Object.assign(clone(DEF.lay),o.lay||{})}}catch(e){}
+  return clone(DEF);
+}
+function valid(o){return o&&Array.isArray(o.elements)&&o.elements.every(e=>e&&TYPES[e.type]&&Array.isArray(e.pts)&&e.pts.length>=3&&e.pts.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))}
+function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+let S=load();
+let tab='plan',sel=null,selEdge=-1,selVert=-1,pickRef=false,selComp=null,selPiece=null,R=null,w1scan=null;
+let hist=[],fut=[];
+function snap(){hist.push(JSON.stringify(S));if(hist.length>150)hist.shift();fut=[]}
+function undo(){if(!hist.length)return;fut.push(JSON.stringify(S));S=JSON.parse(hist.pop());after()}
+function redo(){if(!fut.length)return;hist.push(JSON.stringify(S));S=JSON.parse(fut.pop());after()}
+function after(){if(sel&&!byId(sel))sel=null;save();renderPanel();fillLay();schedule();draw()}
+const byId=id=>S.elements.find(e=>e.id===id);
+
+/* ---------- geometry ---------- */
+function area(P){let a=0;for(let i=0,n=P.length;i<n;i++){const p=P[i],q=P[(i+1)%n];a+=p[0]*q[1]-q[0]*p[1]}return a/2}
+function pip(pt,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function offsetPoly(P,d){
+  if(!d)return P.map(p=>[p[0],p[1]]);
+  const n=P.length,sg=area(P)>0?1:-1,L=[];
+  for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;L.push([a[0]+sg*dy/l*d,a[1]-sg*dx/l*d,dx/l,dy/l])}
+  return L.map((l2,i)=>{const l1=L[(i-1+n)%n],den=l1[2]*l2[3]-l1[3]*l2[2];if(Math.abs(den)<1e-9)return [l2[0],l2[1]];const t=((l2[0]-l1[0])*l2[3]-(l2[1]-l1[1])*l2[2])/den;return [l1[0]+t*l1[2],l1[1]+t*l1[3]]});
+}
+function centroid(P){const a=area(P);if(Math.abs(a)<1e-6)return P[0];let x=0,y=0;for(let i=0,n=P.length;i<n;i++){const p=P[i],q=P[(i+1)%n],f=p[0]*q[1]-q[0]*p[1];x+=(p[0]+q[0])*f;y+=(p[1]+q[1])*f}const c=[x/(6*a),y/(6*a)];if(pip(c,P))return c;const b=bbox([P]);for(let k=1;k<12;k++){const t=[b[0]+(b[2]-b[0])*k/12,(b[1]+b[3])/2];if(pip(t,P))return t}return c}
+function bbox(polys){let a=[1e9,1e9,-1e9,-1e9];for(const P of polys)for(const p of P){a[0]=Math.min(a[0],p[0]);a[1]=Math.min(a[1],p[1]);a[2]=Math.max(a[2],p[0]);a[3]=Math.max(a[3],p[1])}return a}
+const r5=v=>Math.round(v*20)/20;
+function setEdgeLen(e,i,L){
+  const P=e.pts,n=P.length,a=P[i],b=P[(i+1)%n],cur=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(cur<1e-9||!(L>0))return;
+  const dx=(b[0]-a[0])/cur*(L-cur),dy=(b[1]-a[1])/cur*(L-cur);
+  const mv=[(i+1)%n];if(n>3)mv.push((i+2)%n);
+  for(const k of mv){P[k][0]=r5(P[k][0]+dx);P[k][1]=r5(P[k][1]+dy)}
+}
+
+/* ---------- canvas & view ---------- */
+const stage=$('#stage'),cv=$('#cv'),ctx=cv.getContext('2d');
+let W=0,H=0,dpr=1,view={s:1,ox:0,oy:0},viewInit=false,userView=false,C={};
+function readCols(){const cs=getComputedStyle(document.documentElement);for(const k of ['bg','panel','ink','mute','line','wall','floor','off','oak','oak2','joint','mamp','bad','warn','acc'])C[k]=cs.getPropertyValue('--'+k).trim()}
+function resize(){const r=stage.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.max(1,Math.round(W*dpr));cv.height=Math.max(1,Math.round(H*dpr));if((!viewInit||!userView)&&W>10){fit();viewInit=true}draw()}
+function fit(){const b=bbox(S.elements.map(e=>e.pts));const m=60,bw=b[2]-b[0]+m*2,bh=b[3]-b[1]+m*2;view.s=Math.min(W/bw,H/bh);view.ox=(W-(b[2]+b[0])*view.s)/2;view.oy=(H-(b[3]+b[1])*view.s)/2}
+const w2s=p=>[p[0]*view.s+view.ox,p[1]*view.s+view.oy];
+const s2w=(x,y)=>[(x-view.ox)/view.s,(y-view.oy)/view.s];
+function poly(P){const a=w2s(P[0]);ctx.moveTo(a[0],a[1]);for(let i=1;i<P.length;i++){const b=w2s(P[i]);ctx.lineTo(b[0],b[1])}ctx.closePath()}
+const FONT=(w,s)=>`${w} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`;
+
+function draw(){
+  if(!W)return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  const els=S.elements;if(!els.length)return;
+  const b=bbox(els.filter(e=>e.type!=='obst').map(e=>e.pts)),t=25;
+  ctx.fillStyle=C.wall;const p0=w2s([b[0]-t,b[1]-t]),p1=w2s([b[2]+t,b[3]+t]);ctx.fillRect(p0[0],p0[1],p1[0]-p0[0],p1[1]-p0[1]);
+  for(const e of els){if(e.type!=='room'&&e.type!=='door')continue;ctx.beginPath();poly(e.pts);ctx.fillStyle=e.inc!==false?C.floor:C.off;ctx.fill();if(e.inc===false)hatch(e.pts)}
+  const lay=tab==='lay'&&R&&R.pieces;
+  if(lay)drawPieces();
+  for(const e of els){
+    if(e.type!=='hole')continue;
+    if(e.inc!==false&&+S.lay.mamp>0){ctx.save();ctx.beginPath();for(const f of els)if((f.type==='room'||f.type==='door')&&f.inc!==false)poly(f.pts);ctx.clip();ctx.beginPath();poly(offsetPoly(e.pts,+S.lay.mamp));ctx.fillStyle=C.mamp;ctx.fill();ctx.restore()}
+    ctx.beginPath();poly(e.pts);ctx.fillStyle=C.panel;ctx.fill();
+    ctx.save();ctx.clip();ctx.strokeStyle=C.line;ctx.lineWidth=1;const P=e.pts,a=P[0],q=P[1],l=Math.hypot(q[0]-a[0],q[1]-a[1])||1,ux=(q[0]-a[0])/l,uy=(q[1]-a[1])/l,hb=bbox([P]),span=Math.hypot(hb[2]-hb[0],hb[3]-hb[1]);
+    for(let d=-span;d<span;d+=26){ctx.beginPath();const c=[a[0]-uy*d,a[1]+ux*d],s0=w2s([c[0]-ux*span,c[1]-uy*span]),s1=w2s([c[0]+ux*span,c[1]+uy*span]);ctx.moveTo(s0[0],s0[1]);ctx.lineTo(s1[0],s1[1]);ctx.stroke()}
+    ctx.restore();ctx.beginPath();poly(e.pts);ctx.strokeStyle=C.wall;ctx.lineWidth=1.2;ctx.stroke();
+  }
+  for(const e of els)if(e.type==='obst'&&e.inc!==false){ctx.beginPath();poly(e.pts);ctx.fillStyle=C.wall;ctx.fill()}
+  for(const e of els)if(e.type==='room')roomName(e,lay);
+  if(tab==='plan'){for(const e of els)if(e.type==='room'||e.type==='hole'||e.id===sel)edgeLabels(e,e.id===sel)}
+  drawRef();
+  if(tab==='plan'&&sel){const e=byId(sel);if(e){ctx.beginPath();poly(e.pts);ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.stroke();
+    if(selEdge>=0&&selEdge<e.pts.length){const a=w2s(e.pts[selEdge]),q=w2s(e.pts[(selEdge+1)%e.pts.length]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(q[0],q[1]);ctx.lineWidth=5;ctx.stroke()}
+    e.pts.forEach((p,i)=>{const s=w2s(p);ctx.fillStyle=i===selVert?C.acc:C.bg;ctx.strokeStyle=C.acc;ctx.lineWidth=1.5;ctx.fillRect(s[0]-4.5,s[1]-4.5,9,9);ctx.strokeRect(s[0]-4.5,s[1]-4.5,9,9)})}}
+  scaleBar();
+}
+function hatch(P){ctx.save();ctx.clip();ctx.strokeStyle=C.line;ctx.lineWidth=1;for(let x=-H;x<W;x+=10){ctx.beginPath();ctx.moveTo(x,H);ctx.lineTo(x+H,0);ctx.stroke()}ctx.restore()}
+function roomName(e,lay){
+  const c=w2s(centroid(e.pts)),a=Math.abs(area(e.pts))/1e4;
+  if(view.s*Math.sqrt(Math.abs(area(e.pts)))<70)return;
+  ctx.font=FONT(600,14);ctx.textAlign='center';ctx.textBaseline='middle';
+  const t1=e.name,t2=fmt(a,2)+' m²'+(e.inc===false?' · sin vinílico':''),w=Math.max(ctx.measureText(t1).width,ctx.measureText(t2).width)+12;
+  if(lay){ctx.fillStyle=C.bg;ctx.globalAlpha=.85;ctx.fillRect(c[0]-w/2,c[1]-19,w,38);ctx.globalAlpha=1}
+  ctx.fillStyle=C.ink;ctx.fillText(t1,c[0],c[1]-8);ctx.font=FONT(500,13);ctx.fillStyle=C.mute;ctx.fillText(t2,c[0],c[1]+9);
+}
+function edgeLabels(e,strong){
+  const P=e.pts,n=P.length;ctx.font=FONT(strong?700:500,13);ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let i=0;i<n;i++){
+    const a=P[i],b=P[(i+1)%n],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.01)continue;
+    const sa=w2s(a),sb=w2s(b),sl=Math.hypot(sb[0]-sa[0],sb[1]-sa[1]),txt=fmt(L),tw=ctx.measureText(txt).width;
+    if(sl<tw+8&&!(strong&&i===selEdge))continue;
+    const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L,eps=.6;
+    const inw=pip([m[0]+nx*eps,m[1]+ny*eps],P)?1:-1;
+    const sm=w2s(m),x=sm[0]+nx*inw*10,y=sm[1]+ny*inw*10;
+    let ang=Math.atan2(sb[1]-sa[1],sb[0]-sa[0]);if(ang>Math.PI/2)ang-=Math.PI;if(ang<=-Math.PI/2)ang+=Math.PI;
+    ctx.save();ctx.translate(x,y);ctx.rotate(ang);
+    ctx.fillStyle=C.floor;ctx.globalAlpha=.8;ctx.fillRect(-tw/2-2,-8,tw+4,16);ctx.globalAlpha=1;
+    ctx.fillStyle=strong?(i===selEdge?C.acc:C.ink):C.mute;ctx.fillText(txt,0,0);ctx.restore();
+  }
+}
+function drawRef(){
+  const e=byId(S.lay.refEl);if(!e)return;const n=e.pts.length,i=((S.lay.refEdge%n)+n)%n,a=w2s(e.pts[i]),b=w2s(e.pts[(i+1)%n]);
+  ctx.save();ctx.strokeStyle=C.acc;ctx.lineWidth=3;ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
+  const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];ctx.font=FONT(700,13);ctx.textAlign='center';ctx.textBaseline='middle';const t='Arranque',tw=ctx.measureText(t).width+10;
+  ctx.translate(m[0],m[1]);let ang=Math.atan2(b[1]-a[1],b[0]-a[0]);if(ang>Math.PI/2)ang-=Math.PI;if(ang<=-Math.PI/2)ang+=Math.PI;ctx.rotate(ang);ctx.translate(0,18);
+  ctx.fillStyle=C.acc;ctx.fillRect(-tw/2,-9,tw,18);ctx.fillStyle=C.bg;ctx.fillText(t,0,0);ctx.restore();
+}
+function scaleBar(){
+  const steps=[10,20,50,100,200,500];let cm=steps.find(s=>s*view.s>=70)||500;const px=cm*view.s,x=W-px-16,y=H-70;
+  if(W<420)return;ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x,y);ctx.lineTo(x+px,y);ctx.lineTo(x+px,y-5);ctx.stroke();
+  ctx.fillStyle=C.ink;ctx.font=FONT(600,13);ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(cm>=100?fmt(cm/100,1)+' m':cm+' cm',x+px/2,y-3);
+}
+function drawPieces(){
+  ctx.save();ctx.beginPath();for(const f of S.elements)if((f.type==='room'||f.type==='door')&&f.inc!==false)poly(f.pts);ctx.clip();
+  const {u0,v0,r}=R,fill={full:C.oak,cut:C.oak2,warn:C.warn,bad:C.bad};
+  const labels=R.PW*view.s>=15;
+  for(const p of R.pieces){
+    const uL=u0+p.imin*r,uH=u0+(p.imax+1)*r,vL=v0+p.jmin*r,vH=v0+(p.jmax+1)*r;
+    const q=[R.toW(uL,vL),R.toW(uH,vL),R.toW(uH,vH),R.toW(uL,vH)];
+    ctx.beginPath();poly(q);ctx.fillStyle=fill[p.status];ctx.fill();ctx.strokeStyle=C.joint;ctx.lineWidth=.7;ctx.stroke();
+    if(selComp!==null&&p.ckey===selComp){ctx.strokeStyle=C.acc;ctx.lineWidth=selPiece===p.id?3:1.6;ctx.stroke()}
+    if(labels){
+      const a=w2s(q[0]),b=w2s(q[1]),c=w2s(q[2]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),wid=Math.hypot(c[0]-b[0],c[1]-b[1]);
+      const txt=p.status==='full'?`${p.k}·${p.idx}`:`${p.k}·${p.idx}  ${fmt(p.len)}${p.wmax<R.PW-.01?' × '+fmt(p.wmax):''}`;
+      ctx.font=FONT(600,12);const tw=ctx.measureText(txt).width;
+      if(len>tw+6&&wid>=12){const m=[(a[0]+c[0])/2,(a[1]+c[1])/2];let ang=Math.atan2(b[1]-a[1],b[0]-a[0]);if(ang>Math.PI/2)ang-=Math.PI;if(ang<=-Math.PI/2)ang+=Math.PI;
+        ctx.save();ctx.translate(m[0],m[1]);ctx.rotate(ang);ctx.fillStyle=p.status==='bad'?'#fff':C.ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,0,0);ctx.restore()}
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- layout engine ---------- */
+let rcache={key:'',val:null};
+function prepare(){
+  const L=S.lay,r=+L.res||.5,els=S.elements,ref=byId(L.refEl);
+  if(!ref)throw new Error('Elige un tramo de referencia.');
+  const n=ref.pts.length,ei=((L.refEdge%n)+n)%n,A=ref.pts[ei],B=ref.pts[(ei+1)%n];
+  let dx=B[0]-A[0],dy=B[1]-A[1];const ln=Math.hypot(dx,dy);if(ln<1e-6)throw new Error('El tramo de referencia tiene longitud cero.');
+  dx/=ln;dy/=ln;if(L.dir==='perp'){const t=dx;dx=-dy;dy=t}
+  if(dy<-1e-9||(Math.abs(dy)<=1e-9&&dx<0)){dx=-dx;dy=-dy}
+  const O=[A[0],A[1]],nx=-dy,ny=dx;
+  const toUV=p=>{const x=p[0]-O[0],y=p[1]-O[1];return [x*dx+y*dy,x*nx+y*ny]};
+  const toW=(u,v)=>[O[0]+u*dx+v*nx,O[1]+u*dy+v*ny];
+  const inc=els.filter(e=>e.inc!==false),floorEls=inc.filter(e=>e.type==='room'||e.type==='door');
+  if(!floorEls.length)throw new Error('No hay ninguna estancia incluida.');
+  const mamp=Math.max(0,+L.mamp||0),gap=Math.max(0,+L.gap||0);
+  const holesW=inc.filter(e=>e.type==='hole').map(e=>offsetPoly(e.pts,mamp));
+  let s=1,base=0;
+  if(L.dir!=='perp'){
+    base=ref.type==='hole'?mamp:ref.type==='room'?gap:0;
+    const isF=p=>floorEls.some(e=>pip(p,e.pts))&&!holesW.some(h=>pip(p,h));
+    const M=[(A[0]+B[0])/2,(A[1]+B[1])/2],o=base+2;
+    s=isF([M[0]+nx*o,M[1]+ny*o])?1:isF([M[0]-nx*o,M[1]-ny*o])?-1:1;
+  }
+  const fl=floorEls.map(e=>e.pts.map(toUV)),ob=inc.filter(e=>e.type==='obst').map(e=>e.pts.map(toUV)),ho=holesW.map(P=>P.map(toUV));
+  const key=JSON.stringify([fl,ob,ho,r,gap]);
+  let g;
+  if(rcache.key===key)g=rcache.val;
+  else{
+    const b=bbox(fl),u0=Math.floor(b[0]/r)*r-2*r,v0=Math.floor(b[1]/r)*r-2*r,Wd=Math.ceil((b[2]-u0)/r)+3,Hd=Math.ceil((b[3]-v0)/r)+3;
+    let grid=new Uint8Array(Wd*Hd);
+    raster(fl,Wd,Hd,u0,v0,r,grid,1);raster(ob,Wd,Hd,u0,v0,r,grid,0);
+    grid=erode(grid,Wd,Hd,Math.round(gap/r));raster(ho,Wd,Hd,u0,v0,r,grid,0);
+    let cnt=0;for(let i=0;i<grid.length;i++)cnt+=grid[i];
+    g={grid,W:Wd,H:Hd,u0,v0,cnt};rcache={key,val:g};
+  }
+  return Object.assign({r,s,base,toUV,toW,floorEls,ref,A,B},g);
+}
+function raster(polys,Wd,Hd,u0,v0,r,grid,val){
+  const xs=[];
+  for(let j=0;j<Hd;j++){
+    const vc=v0+(j+.5)*r,row=j*Wd;
+    for(const P of polys){
+      xs.length=0;
+      for(let a=0,n=P.length;a<n;a++){const p=P[a],q=P[(a+1)%n];if((p[1]<=vc&&q[1]>vc)||(q[1]<=vc&&p[1]>vc))xs.push(p[0]+(vc-p[1])*(q[0]-p[0])/(q[1]-p[1]))}
+      if(xs.length<2)continue;xs.sort((a,b)=>a-b);
+      for(let m=0;m+1<xs.length;m+=2){let i0=Math.ceil((xs[m]-u0)/r-.5),i1=Math.ceil((xs[m+1]-u0)/r-.5);if(i0<0)i0=0;if(i1>Wd)i1=Wd;for(let i=i0;i<i1;i++)grid[row+i]=val}
+    }
+  }
+}
+function erode(g,Wd,Hd,e){
+  if(e<=0)return g;const t=new Uint8Array(Wd*Hd),o=new Uint8Array(Wd*Hd);
+  for(let j=0;j<Hd;j++)for(let i=0;i<Wd;i++){let ok=1;for(let d=-e;d<=e;d++){const ii=i+d;if(ii<0||ii>=Wd||!g[j*Wd+ii]){ok=0;break}}t[j*Wd+i]=ok}
+  for(let j=0;j<Hd;j++)for(let i=0;i<Wd;i++){let ok=1;for(let d=-e;d<=e;d++){const jj=j+d;if(jj<0||jj>=Hd||!t[jj*Wd+i]){ok=0;break}}o[j*Wd+i]=ok}
+  return o;
+}
+const num=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
+function phasePenalty(G,w1){
+  const L=S.lay,PW=num(L.plankW,18),minRip=num(L.minRip,6),{grid,W:Wd,H:Hd,v0,r,s,base}=G,T1=base+w1,run=new Int32Array(Wd);
+  let pen=0,narrow=0,prevK=null;
+  const flush=i=>{const h=run[i]*r;if(h>0&&h<minRip-1e-9){pen+=(minRip-h)*r;narrow+=r}run[i]=0};
+  for(let j=0;j<Hd;j++){
+    const k=Math.floor((s*(v0+(j+.5)*r)-T1)/PW);
+    if(k!==prevK){for(let i=0;i<Wd;i++)if(run[i])flush(i);prevK=k}
+    const row=j*Wd;for(let i=0;i<Wd;i++){if(grid[row+i])run[i]++;else if(run[i])flush(i)}
+  }
+  for(let i=0;i<Wd;i++)if(run[i])flush(i);
+  return {w:w1,pen,narrow};
+}
+function computeLayout(){
+  const L=S.lay,G=prepare(),{grid:g,W:Wd,H:Hd,u0,v0,r,s,base}=G;
+  const PL=num(L.plankL,122),PW=num(L.plankW,18),w1=Math.min(PW,Math.max(.5,num(L.w1,PW))),minLen=num(L.minLen,30),minRip=num(L.minRip,6),minStag=num(L.minStag,30),kerf=num(L.kerf,.3);
+  const T1=base+w1,N=Wd*Hd,rowBand=new Int32Array(Hd);
+  for(let j=0;j<Hd;j++)rowBand[j]=Math.floor((s*(v0+(j+.5)*r)-T1)/PW)+2;
+  const lab=new Int32Array(N).fill(-1),order=new Int32Array(G.cnt),stack=new Int32Array(G.cnt+4),comps=[];let ptr=0;
+  for(let idx=0;idx<N;idx++){
+    if(!g[idx]||lab[idx]>=0)continue;
+    const id=comps.length,k=rowBand[(idx/Wd)|0],c={id,k,start:ptr,imin:1e9,imax:-1,jmin:1e9,jmax:-1};
+    let sp=0;stack[sp++]=idx;lab[idx]=id;
+    while(sp){
+      const q=stack[--sp];order[ptr++]=q;const j=(q/Wd)|0,i=q-j*Wd;
+      if(i<c.imin)c.imin=i;if(i>c.imax)c.imax=i;if(j<c.jmin)c.jmin=j;if(j>c.jmax)c.jmax=j;
+      if(i>0&&g[q-1]&&lab[q-1]<0){lab[q-1]=id;stack[sp++]=q-1}
+      if(i<Wd-1&&g[q+1]&&lab[q+1]<0){lab[q+1]=id;stack[sp++]=q+1}
+      if(j>0&&rowBand[j-1]===k&&g[q-Wd]&&lab[q-Wd]<0){lab[q-Wd]=id;stack[sp++]=q-Wd}
+      if(j<Hd-1&&rowBand[j+1]===k&&g[q+Wd]&&lab[q+Wd]<0){lab[q+Wd]=id;stack[sp++]=q+Wd}
+    }
+    c.n=ptr-c.start;comps.push(c);
+  }
+  for(const c of comps){
+    const occ=new Uint8Array(c.imax-c.imin+1);for(let t=c.start;t<c.start+c.n;t++){const q=order[t];occ[q%Wd-c.imin]=1}
+    c.ints=[];let a=-1;for(let i=0;i<=occ.length;i++){if(i<occ.length&&occ[i]){if(a<0)a=i}else if(a>=0){c.ints.push([u0+(c.imin+a)*r,u0+(c.imin+i)*r]);a=-1}}
+    c.adj=[];
+  }
+  const am=new Map();
+  for(let j=0;j<Hd-1;j++){if(rowBand[j]===rowBand[j+1])continue;for(let i=0;i<Wd;i++){const a=lab[j*Wd+i],b=lab[(j+1)*Wd+i];if(a<0||b<0)continue;const key=a+','+b;const m=am.get(key);if(m){m[3]=i}else am.set(key,[a,b,i,i])}}
+  for(const [a,b,i0,i1] of am.values()){const ua=u0+i0*r,ub=u0+(i1+1)*r;comps[a].adj.push([b,ua,ub]);comps[b].adj.push([a,ua,ub])}
+  const bands=new Map();for(const c of comps){if(!bands.has(c.k))bands.set(c.k,[]);bands.get(c.k).push(c)}
+  for(const arr of bands.values()){arr.sort((a,b)=>a.imin-b.imin||a.jmin-b.jmin);arr.forEach((c,i)=>c.key=c.k+'|'+i)}
+  const ord=[...comps].sort((a,b)=>(a.k>=1?a.k:1e6-a.k)-(b.k>=1?b.k:1e6-b.k)||a.imin-b.imin);
+  const man=L.manual||{};let prevOff=-1;
+  const step=Math.max(r,1);
+  for(const c of ord){
+    const evalO=o=>{
+      let pen=o*1e-4,first=-1,last=-1;const J=[];
+      for(const [a,b] of c.ints){
+        let st=a,n=Math.floor((a-o)/PL)+1;const short=b-a<minLen;
+        for(;;){const jt=o+n*PL;const end=jt>=b-1e-6?b:jt;const len=end-st;if(first<0)first=len;last=len;
+          if(len<minLen-1e-6&&!short)pen+=1000+(minLen-len)*20;
+          if(end===b)break;J.push(jt);st=jt;n++}
+      }
+      for(const jt of J)for(const [q,ua,ub] of c.adj){const qc=comps[q];if(!qc.joints||jt<ua-minStag||jt>ub+minStag)continue;for(const qj of qc.joints){const d=Math.abs(jt-qj);if(d<minStag)pen+=300+(minStag-d)*10}}
+      if(prevOff>=minLen&&first>0)pen+=Math.min(Math.abs(first-prevOff),60)*.5;
+      return {o,pen,J,first,last};
+    };
+    let best=null;
+    if(man[c.key]!=null){best=evalO(((+man[c.key]%PL)+PL)%PL);c.manual=true}
+    else for(let o=0;o<PL-1e-9;o+=step){const e=evalO(o);if(!best||e.pen<best.pen)best=e}
+    c.o=best.o;c.joints=best.J;
+    prevOff=best.last<PL-.01?PL-best.last-kerf:-1;
+  }
+  const pieceOf=new Int32Array(N).fill(-1),pieces=[],cells=[];
+  for(const c of comps){
+    const pn=i=>Math.floor((u0+(i+.5)*r-c.o)/PL);
+    for(let t=c.start;t<c.start+c.n;t++){
+      const seed=order[t];if(pieceOf[seed]>=0)continue;
+      const pid=pieces.length,P=pn(seed%Wd);cells.length=0;let sp=0;stack[sp++]=seed;pieceOf[seed]=pid;
+      while(sp){const q=stack[--sp];cells.push(q);const j=(q/Wd)|0,i=q-j*Wd;
+        const tryN=(z,ii)=>{if(lab[z]===c.id&&pieceOf[z]<0&&pn(ii)===P){pieceOf[z]=pid;stack[sp++]=z}};
+        if(i>0)tryN(q-1,i-1);if(i<Wd-1)tryN(q+1,i+1);if(j>0)tryN(q-Wd,i);if(j<Hd-1)tryN(q+Wd,i)}
+      let imin=1e9,imax=-1,jmin=1e9,jmax=-1;for(const q of cells){const j=(q/Wd)|0,i=q-j*Wd;if(i<imin)imin=i;if(i>imax)imax=i;if(j<jmin)jmin=j;if(j>jmax)jmax=j}
+      const cc=new Int32Array(imax-imin+1);for(const q of cells)cc[q%Wd-imin]++;
+      let wmin=1e9,wmax=0;for(const v of cc)if(v){wmin=Math.min(wmin,v);wmax=Math.max(wmax,v)}
+      wmin*=r;wmax*=r;const len=(imax-imin+1)*r,cs=c.o+P*PL,uL=u0+imin*r,uH=u0+(imax+1)*r;
+      const cutLo=uL>cs+r*.5,cutHi=uH<cs+PL-r*.5,narrowFull=wmin<PW-r*.5;
+      const notch=wmax-wmin>r*.5;
+      let status=(wmax<minRip-1e-9||len<minLen-1e-9)?'bad':(notch&&wmin<minRip-1e-9)?'warn':(!cutLo&&!cutHi&&!narrowFull)?'full':'cut';
+      const mid=cells[cells.length>>1],mj=(mid/Wd)|0,mi=mid-mj*Wd,wp=G.toW(u0+(mi+.5)*r,v0+(mj+.5)*r);
+      const room=(G.floorEls.find(e=>e.type==='room'&&pip(wp,e.pts))||G.floorEls.find(e=>pip(wp,e.pts))||{name:'?'}).name;
+      pieces.push({id:pid,c:c.id,ckey:c.key,k:c.k,pn:P,imin,imax,jmin,jmax,len,wmin,wmax,cutLo,cutHi,notch,status,room,cnt:cells.length});
+    }
+  }
+  const pb=new Map();for(const p of pieces){if(!pb.has(p.k))pb.set(p.k,[]);pb.get(p.k).push(p)}
+  for(const arr of pb.values()){arr.sort((a,b)=>a.imin-b.imin||a.jmin-b.jmin);arr.forEach((p,i)=>p.idx=i+1)}
+  const est=estimate(pieces,PL,kerf);
+  let umin=1e9,umax=-1e9,vmin=1e9,vmax=-1e9;for(const c of comps){umin=Math.min(umin,c.imin);umax=Math.max(umax,c.imax);vmin=Math.min(vmin,c.jmin);vmax=Math.max(vmax,c.jmax)}
+  const ks=[...bands.keys()];
+  return {W:Wd,H:Hd,u0,v0,r,PL,PW,toW:G.toW,toUV:G.toUV,pieceOf,pieces,comps,est,area:G.cnt*r*r/1e4,spanU:(umax-umin+1)*r,spanV:(vmax-vmin+1)*r,kmin:Math.min(...ks),kmax:Math.max(...ks),w1,T1,G};
+}
+function estimate(pieces,PL,kerf){
+  let full=0,rip=0;const A=[],B=[],Cc=[];
+  for(const p of pieces){if(p.status==='full'){full++;continue}if(!p.cutLo&&!p.cutHi){rip++;continue}if(p.cutLo&&p.cutHi)Cc.push(p.len);else if(p.cutHi)A.push(p.len);else B.push(p.len)}
+  A.sort((a,b)=>a-b);B.sort((a,b)=>b-a);const left=[];let ia=0,pairs=0;
+  for(const b of B){if(ia<A.length&&A[ia]+b+kerf<=PL+1e-9){left.push(PL-A[ia]-b-2*kerf);ia++;pairs++}else left.push(PL-b-kerf)}
+  for(;ia<A.length;ia++)left.push(PL-A[ia]-kerf);
+  let planks=full+rip+left.length;Cc.sort((a,b)=>b-a);
+  for(const c of Cc){let bi=-1;for(let i=0;i<left.length;i++)if(left[i]>=c&&(bi<0||left[i]<left[bi]))bi=i;if(bi>=0)left[bi]-=c+kerf;else{planks++;left.push(PL-c-kerf)}}
+  return {planks,full,pairs,cut:pieces.length-full};
+}
+let timer=0;
+function schedule(){clearTimeout(timer);timer=setTimeout(()=>{if(tab==='lay')run()},80)}
+function run(){try{R=computeLayout()}catch(err){R={err:err.message||String(err)};console.error(err)}renderResults();draw()}
+
+/* ---------- plan panel ---------- */
+function renderPanel(){
+  const els=S.elements;
+  $('#els').innerHTML=els.map(e=>{const a=Math.abs(area(e.pts))/1e4;return `<li data-id="${esc(e.id)}" class="${e.id===sel?'sel':''}"><span class="sw ${e.type}"></span><button class="nm">${esc(e.name)}</button><span class="ar">${e.type==='room'?fmt(a,2)+' m²':''}${e.ref?'<br>plano '+fmt(e.ref,2):''}</span><label class="chk"><input type="checkbox" ${e.inc!==false?'checked':''} aria-label="Incluir ${esc(e.name)}">${e.type==='hole'||e.type==='obst'?'Activo':'Vinílico'}</label></li>`}).join('');
+  const e=byId(sel);
+  if(!e){$('#ed').innerHTML='<p class="small" style="margin-top:12px">Selecciona un elemento en la lista o en el plano para ver sus tramos.</p>';return}
+  const P=e.pts,n=P.length,a=Math.abs(area(P))/1e4;let per=0;
+  const rows=P.map((p,i)=>{const q=P[(i+1)%n],L=Math.hypot(q[0]-p[0],q[1]-p[1]);per+=L;const ang=Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI,dev=ang-Math.round(ang/90)*90;
+    return `<tr data-i="${i}" class="${i===selEdge?'on':''}"><td class="ix">${i+1}</td><td><span class="dir" style="--a:${ang.toFixed(2)}deg">→</span></td><td><input type="text" inputmode="decimal" class="len" id="len-${i}" value="${fmt(L)}" aria-label="Tramo ${i+1} en cm"></td><td class="pm"><button data-d="-0.5" aria-label="Acortar 0,5 cm">−</button> <button data-d="0.5" aria-label="Alargar 0,5 cm">+</button></td><td class="ang">${Math.abs(dev)>.05?(dev>0?'+':'')+fmt(dev,2)+'°':''}</td></tr>`}).join('');
+  const vx=P.map((p,i)=>`<tr data-i="${i}"><td class="ix">${i+1}</td><td><input type="text" inputmode="decimal" class="vx" id="vx-${i}" value="${fmt(p[0],2)}" aria-label="X vértice ${i+1}"></td><td><input type="text" inputmode="decimal" class="vy" id="vy-${i}" value="${fmt(p[1],2)}" aria-label="Y vértice ${i+1}"></td><td class="pm"><button data-ins="${i}" title="Insertar vértice después" aria-label="Insertar vértice">+</button> <button data-delv="${i}" title="Quitar vértice" aria-label="Quitar vértice">×</button></td></tr>`).join('');
+  $('#ed').innerHTML=`<div class="edit"><div class="row"><input type="text" id="e-name" value="${esc(e.name)}" style="flex:1" aria-label="Nombre"><select id="e-type" aria-label="Tipo">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===e.type?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="meta">Área ${fmt(a,2)} m²${e.ref?' · plano comercial '+fmt(e.ref,2)+' m²':''} · perímetro ${fmt(per/100,2)} m</div>
+  <h3>Tramos (cm)</h3><p class="small">Cambiar un tramo empuja la pared siguiente. Los botones mueven 0,5 cm. En rojo, lo que se desvía de la escuadra.</p>
+  <table class="tr"><tbody>${rows}</tbody></table>
+  <details><summary>Vértices (X, Y)</summary><table class="vx"><thead><tr><th>#</th><th>X</th><th>Y</th><th></th></tr></thead><tbody>${vx}</tbody></table></details>
+  <div class="row" style="margin-top:10px"><span class="small">Mover todo</span><input type="text" inputmode="decimal" id="e-dx" placeholder="X" style="width:70px" aria-label="Mover en X"><input type="text" inputmode="decimal" id="e-dy" placeholder="Y" style="width:70px" aria-label="Mover en Y"><button class="btn" id="e-move">Mover</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="e-dup">Duplicar</button><button class="btn" id="e-del">Eliminar</button></div></div>`;
+}
+function refocus(){const id=document.activeElement&&document.activeElement.id;renderPanel();if(id){const el=document.getElementById(id);if(el){el.focus();el.select&&el.select()}}}
+function select(id){sel=id;selEdge=-1;selVert=-1;renderPanel();draw()}
+function geomChanged(){save();schedule();draw()}
+$('#els').addEventListener('click',ev=>{const li=ev.target.closest('li');if(!li||ev.target.closest('label'))return;select(li.dataset.id)});
+$('#els').addEventListener('change',ev=>{const li=ev.target.closest('li');if(!li)return;const e=byId(li.dataset.id);snap();e.inc=ev.target.checked;geomChanged();renderPanel();fillLay()});
+$('#ed').addEventListener('change',ev=>{
+  const e=byId(sel),t=ev.target;if(!e)return;
+  if(t.id==='e-name'){snap();e.name=t.value.trim()||e.name;save();renderPanel();fillLay();draw();return}
+  if(t.id==='e-type'){snap();e.type=t.value;geomChanged();renderPanel();return}
+  const tr=t.closest('tr');if(!tr)return;const i=+tr.dataset.i;
+  if(t.classList.contains('len')){const v=parseLen(t.value);if(v>0){snap();setEdgeLen(e,i,v);selEdge=i;geomChanged()}setTimeout(refocus);return}
+  if(t.classList.contains('vx')||t.classList.contains('vy')){const v=parseLen(t.value.replace(/m$/,''));if(Number.isFinite(v)){snap();e.pts[i][t.classList.contains('vx')?0:1]=r5(v);selVert=i;geomChanged()}setTimeout(refocus)}
+});
+$('#ed').addEventListener('click',ev=>{
+  const e=byId(sel),t=ev.target;if(!e)return;
+  const tr=t.closest('table.tr tr');
+  if(t.dataset.d){const i=+tr.dataset.i,P=e.pts,a=P[i],b=P[(i+1)%P.length];snap();setEdgeLen(e,i,Math.hypot(b[0]-a[0],b[1]-a[1])+ +t.dataset.d);selEdge=i;geomChanged();renderPanel();return}
+  if(t.dataset.ins!=null){const i=+t.dataset.ins,P=e.pts,a=P[i],b=P[(i+1)%P.length];snap();P.splice(i+1,0,[r5((a[0]+b[0])/2),r5((a[1]+b[1])/2)]);geomChanged();renderPanel();return}
+  if(t.dataset.delv!=null){if(e.pts.length<=3)return;snap();e.pts.splice(+t.dataset.delv,1);selEdge=-1;selVert=-1;geomChanged();renderPanel();return}
+  if(t.id==='e-move'){const dx=parseLen($('#e-dx').value)||0,dy=parseLen($('#e-dy').value)||0;if(dx||dy){snap();e.pts.forEach(p=>{p[0]=r5(p[0]+dx);p[1]=r5(p[1]+dy)});geomChanged();renderPanel()}return}
+  if(t.id==='e-dup'){snap();const c=clone(e);c.id=e.type+Date.now().toString(36);c.name=e.name+' (copia)';delete c.ref;c.pts.forEach(p=>{p[0]+=20;p[1]+=20});S.elements.push(c);sel=c.id;geomChanged();renderPanel();fillLay();return}
+  if(t.id==='e-del'){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='¿Seguro? Pulsa otra vez';return}snap();S.elements=S.elements.filter(x=>x!==e);sel=null;geomChanged();renderPanel();fillLay();return}
+  if(tr&&!t.closest('input,button')){selEdge=+tr.dataset.i;selVert=-1;renderPanel();draw()}
+});
+document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>{
+  const t=b.dataset.add,c=s2w(W/2,H/2).map(v=>Math.round(v)),sz={room:[150,120],door:[80,10],hole:[100,200],obst:[30,30]}[t];
+  snap();const e={id:t+Date.now().toString(36),name:{room:'Estancia nueva',door:'Paso nuevo',hole:'Hueco nuevo',obst:'Pilar'}[t],type:t,inc:true,pts:[[c[0],c[1]],[c[0]+sz[0],c[1]],[c[0]+sz[0],c[1]+sz[1]],[c[0],c[1]+sz[1]]]};
+  S.elements.push(e);sel=e.id;selEdge=-1;geomChanged();renderPanel();fillLay();
+}));
+/* save/load */
+$('#cpjson').addEventListener('click',async()=>{const txt=JSON.stringify(S,null,1);try{await navigator.clipboard.writeText(txt);$('#jsonmsg').textContent='Copiado al portapapeles.'}catch(e){$('#tajson').value=txt;$('#tajson').select();$('#jsonmsg').textContent='No pude copiar: lo tienes seleccionado en el cuadro.'}});
+$('#dljson').addEventListener('click',()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='plano-vinilico.json';document.body.appendChild(a);a.click();a.remove();$('#jsonmsg').textContent='Si no se descarga, usa Copiar JSON.'}catch(e){$('#jsonmsg').textContent='Aquí no se puede descargar: usa Copiar JSON.'}});
+function applyJSON(txt){try{const o=JSON.parse(txt);if(!valid(o))throw 0;snap();S={elements:o.elements,lay:Object.assign(clone(DEF.lay),o.lay||{})};sel=null;rcache.key='';after();viewInit=false;resize();$('#jsonmsg').textContent='Plano cargado.'}catch(e){$('#jsonmsg').textContent='Ese JSON no es un plano válido.'}}
+$('#apjson').addEventListener('click',()=>applyJSON($('#tajson').value));
+$('#fjson').addEventListener('change',ev=>{const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>applyJSON(rd.result);rd.readAsText(f);ev.target.value=''});
+$('#reset').addEventListener('click',ev=>{const t=ev.target;if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='¿Seguro? Pulsa otra vez';return}t.dataset.ok='';t.textContent='Restaurar mi plano original';snap();S=clone(DEF);sel=null;after();$('#jsonmsg').textContent='Restaurado (puedes deshacer).'});
+
+/* ---------- layout panel ---------- */
+const LKEYS=['dir','mamp','w1','plankL','plankW','minRip','minLen','minStag','gap','kerf','waste','perBox','res'];
+function fillLay(){
+  const L=S.lay;
+  $('#L-ref').innerHTML=S.elements.filter(e=>e.type==='hole'||e.type==='room').map(e=>e.pts.map((p,i)=>{const q=e.pts[(i+1)%e.pts.length];return `<option value="${esc(e.id)}:${i}" ${e.id===L.refEl&&i===L.refEdge?'selected':''}>${esc(e.name)} · tramo ${i+1} · ${fmt(Math.hypot(q[0]-p[0],q[1]-p[1]))} cm</option>`}).join('')).join('');
+  for(const k of LKEYS){const el=$('#L-'+k);if(!el||document.activeElement===el)continue;el.value=el.tagName==='SELECT'?String(L[k]):(L[k]===''?'':fmt(+L[k],2))}
+  const ref=byId(L.refEl);$('#w1sum').innerHTML=ref&&ref.type==='hole'&&L.dir!=='perp'?`<span>Mamperlán + primera fila = <b>${fmt(+L.mamp+ +L.w1)} cm</b></span>`:'';
+  $('#sub').textContent=`Lama de ${fmt(+L.plankL)} × ${fmt(+L.plankW)} cm visibles`;
+}
+$('#p-lay').addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.id==='L-ref'){const [id,i]=t.value.split(':');snap();S.lay.refEl=id;S.lay.refEdge=+i;S.lay.manual={};w1scan=null;save();fillLay();schedule();renderW1();return}
+  const k=t.dataset.k;if(!k)return;
+  let v=t.value;
+  if(k==='dir'){snap();S.lay.manual={};w1scan=null}
+  else if(k==='res'){snap();v=+v}
+  else if(k==='perBox'&&!v.trim()){snap();v=''}
+  else{const x=parseLen(v);if(!(x>=0)){fillLay();return}snap();v=x;if(k==='w1')v=Math.min(+S.lay.plankW,Math.max(.5,x));if(['plankL','plankW','minRip','mamp','gap'].includes(k))w1scan=null;if(k==='plankL')S.lay.manual={}}
+  S.lay[k]=v;save();fillLay();schedule();renderW1();
+});
+$('#pickref').addEventListener('click',()=>{pickRef=!pickRef;$('#pickref').textContent=pickRef?'Toca un tramo del plano…':'Elegir tramo en el plano';hint()});
+$('#optw1').addEventListener('click',()=>{
+  const b=$('#optw1');b.textContent='Calculando…';b.disabled=true;
+  setTimeout(()=>{try{const G=prepare(),PW=num(S.lay.plankW,18),lo=Math.max(1,Math.min(PW,num(S.lay.minRip,6)));const out=[];for(let w=lo;w<=PW+1e-9;w+=.5)out.push(phasePenalty(G,w));w1scan=out;
+      const cur=num(S.lay.w1,13);const best=[...out].sort((a,b)=>a.pen-b.pen||Math.abs(a.w-cur)-Math.abs(b.w-cur))[0];snap();S.lay.w1=best.w;save();fillLay();schedule()}catch(e){w1scan=null;console.error(e)}
+    b.textContent='Buscar el mejor ancho de primera fila';b.disabled=false;renderW1()},30);
+});
+function renderW1(){
+  const el=$('#w1chart');if(!w1scan){el.innerHTML='';return}
+  const mx=Math.max(...w1scan.map(x=>x.narrow),1),best=Math.min(...w1scan.map(x=>x.pen)),cur=num(S.lay.w1,13);
+  el.innerHTML=`<p class="small">Metros de tira más estrecha que ${fmt(num(S.lay.minRip,6))} cm según el ancho de la primera fila. Toca una barra para probarla.</p><div class="bars">${w1scan.map(x=>`<button style="height:${Math.max(2,x.narrow/mx*100)}%" class="${Math.abs(x.w-cur)<.01?'cur':''} ${x.pen===best?'best':''}" data-w="${x.w}" title="${fmt(x.w)} cm: ${fmt(x.narrow/100,2)} m de tira estrecha" aria-label="Primera fila ${fmt(x.w)} cm, ${fmt(x.narrow/100,2)} metros de tira estrecha"></button>`).join('')}</div><div class="axis"><span>${fmt(w1scan[0].w)} cm</span><span>Actual ${fmt(cur)} cm · ${fmt((w1scan.find(x=>Math.abs(x.w-cur)<.01)||{narrow:NaN}).narrow/100,2)} m</span><span>${fmt(w1scan[w1scan.length-1].w)} cm</span></div>`;
+}
+$('#w1chart').addEventListener('click',ev=>{const b=ev.target.closest('button[data-w]');if(!b)return;snap();S.lay.w1=+b.dataset.w;save();fillLay();schedule();renderW1()});
+function rowName(k){return 'Fila '+k}
+function renderResults(){
+  if(!R){return}
+  if(R.err){$('#res').innerHTML=`<p class="err">${esc(R.err)}</p>`;$('#probs').innerHTML='';$('#cuts').innerHTML='';return}
+  const L=S.lay,e=R.est,buy=Math.ceil(e.planks*(1+num(L.waste,0)/100)),pb=+L.perBox;
+  const bad=R.pieces.filter(p=>p.status==='bad'),warn=R.pieces.filter(p=>p.status==='warn');
+  $('#res').innerHTML=`<div class="figs"><div class="fig1"><div class="big">${fmt(R.area,2)} m²</div><span>a cubrir (${fmt(R.area/(R.PL*R.PW/1e4),0)} lamas de superficie)</span></div>
+  <div class="fig1"><div class="big">${buy} lamas</div><span>${e.planks} según cortes + ${fmt(+L.waste,0)} %${pb>0?' · '+Math.ceil(buy/pb)+' cajas':''}</span></div>
+  <div class="fig1"><div class="big">${e.cut}</div><span>piezas cortadas, ${e.full} enteras; ${e.pairs} lamas dan dos piezas</span></div>
+  <div class="fig1 ${bad.length?'alert':''}"><div class="big">${bad.length}${warn.length?' + '+warn.length:''}</div><span>recortes problemáticos${warn.length?' + muescas':''}</span></div></div>
+  <p class="small">Superficie corrida de ${fmt(R.spanU/100,2)} × ${fmt(R.spanV/100,2)} m en ${R.kmax-R.kmin+1} filas (de la ${R.kmin} a la ${R.kmax}). Primera fila: ${fmt(R.w1)} cm.</p>`;
+  const probs=[...bad,...warn].sort((a,b)=>(a.status==='bad'?0:1)-(b.status==='bad'?0:1)||a.k-b.k);
+  $('#probs').innerHTML=probs.length?probs.slice(0,80).map(p=>`<li data-p="${p.id}"><span class="${p.status==='bad'?'b':'w'}">${rowName(p.k)}, pieza ${p.idx}</span> · ${pdesc(p)} · ${esc(p.room)}</li>`).join('')+(probs.length>80?`<li>y ${probs.length-80} más…</li>`:''):'<li style="list-style:none;margin-left:-20px">Ningún recorte por debajo de los mínimos.</li>';
+  const cuts=cutRows();
+  $('#cuts').innerHTML=`<thead><tr><th>Fila</th><th>Nº</th><th>Largo</th><th>Ancho</th><th>Estancia</th><th>Nota</th></tr></thead><tbody>${cuts.map(c=>`<tr><td class="n">${c[0]}</td><td class="n">${c[1]}</td><td class="n">${c[2]}</td><td class="n">${c[3]}</td><td>${esc(c[4])}</td><td>${esc(c[5])}</td></tr>`).join('')}</tbody>`;
+  renderSel();howto();
+}
+function pdesc(p){const w=Math.abs(p.wmax-p.wmin)<.01?fmt(p.wmax):fmt(p.wmin)+'–'+fmt(p.wmax);return `${fmt(p.len)} × ${w} cm`}
+function note(p){const n=[];if(p.wmax<R.PW-.01)n.push('tira');if(p.notch)n.push('muesca');if(p.cutLo&&p.cutHi)n.push('corte en los dos extremos');if(p.status==='bad')n.push('demasiado pequeña');if(p.status==='warn')n.push('muesca estrecha');return n.join(', ')}
+function cutRows(){const ord=k=>k>=1?k:1e6-k;return R.pieces.filter(p=>p.status!=='full').sort((a,b)=>ord(a.k)-ord(b.k)||a.idx-b.idx).map(p=>[p.k,p.idx,fmt(p.len),Math.abs(p.wmax-p.wmin)<.01?fmt(p.wmax):fmt(p.wmin)+'–'+fmt(p.wmax),p.room,note(p)])}
+$('#cpcsv').addEventListener('click',async()=>{if(!R||!R.pieces)return;const csv=['Fila;Pieza;Largo cm;Ancho cm;Estancia;Nota',...cutRows().map(r=>r.join(';'))].join('\n');try{await navigator.clipboard.writeText(csv);$('#csvmsg').textContent='Copiado.'}catch(e){$('#csvmsg').textContent='No se pudo copiar aquí.'}});
+$('#probs').addEventListener('click',ev=>{const li=ev.target.closest('li[data-p]');if(!li)return;const p=R.pieces[+li.dataset.p];focusPiece(p)});
+function focusPiece(p){userView=true;selPiece=p.id;selComp=p.ckey;const c=R.toW(R.u0+(p.imin+p.imax+1)/2*R.r,R.v0+(p.jmin+p.jmax+1)/2*R.r);view.s=Math.max(view.s,2.2);view.ox=W/2-c[0]*view.s;view.oy=H/2-c[1]*view.s;renderSel();draw()}
+function renderSel(){
+  const el=$('#selinfo');if(!R||!R.pieces||selComp===null){el.innerHTML='';return}
+  const comp=R.comps.find(c=>c.key===selComp);if(!comp){el.innerHTML='';return}
+  const p=R.pieces[selPiece],ps=R.pieces.filter(x=>x.ckey===selComp).sort((a,b)=>a.imin-b.imin);
+  el.innerHTML=`<div class="selcard">${p&&p.ckey===selComp?`<b>${rowName(p.k)}, pieza ${p.idx}</b>: ${pdesc(p)} · ${esc(p.room)}${note(p)?' · '+note(p):''}<br>`:''}
+  <span class="small">Tramo corrido de ${rowName(comp.k).toLowerCase()} con ${ps.length} piezas: ${ps.map(x=>fmt(x.len)).join(' · ')} cm</span>
+  <div class="row" style="margin-top:6px"><span class="small">Desplazar juntas</span><button class="btn" data-sh="-10">−10</button><button class="btn" data-sh="-1">−1</button><button class="btn" data-sh="1">+1</button><button class="btn" data-sh="10">+10</button><button class="btn" data-sh="auto" ${comp.manual?'':'disabled'}>Automático</button></div></div>`;
+}
+$('#selinfo').addEventListener('click',ev=>{const b=ev.target.closest('button[data-sh]');if(!b||!R)return;const comp=R.comps.find(c=>c.key===selComp);if(!comp)return;snap();S.lay.manual=S.lay.manual||{};if(b.dataset.sh==='auto')delete S.lay.manual[comp.key];else S.lay.manual[comp.key]=r5(((comp.o+ +b.dataset.sh)%R.PL+R.PL)%R.PL);save();run()});
+function howto(){
+  const L=S.lay,ref=byId(L.refEl);
+  $('#howto').innerHTML=[
+    `La fila 1 va pegada al ${ref&&ref.type==='hole'?'mamperlán ('+fmt(+L.mamp)+' cm) del '+esc(ref.name.toLowerCase()):'tramo de arranque'}, con lamas cortadas a lo largo a ${fmt(R.w1)} cm. Es la línea maestra: tírala a cordel y fíjate en que quede recta.`,
+    `Las filas 2, 3… avanzan hacia un lado y las filas 0, −1… hacia el otro. Con muchos sistemas clic solo se encaja cómodamente en un sentido: para el otro lado, consulta al fabricante (girar la lama o usar el sistema de montaje inverso).`,
+    `Dentro de cada fila, los números de pieza siguen la dirección de las lamas. El cálculo empieza cada tramo con el sobrante de la fila anterior cuando encaja y separa las juntas al menos ${fmt(+L.minStag)} cm.`,
+    `Deja ${fmt(+L.gap)} cm de junta en paredes, marcos y pilares (la tapa el rodapié). El conjunto es una superficie corrida de unos ${fmt(R.spanU/100,1)} m: comprueba el largo máximo sin junta de dilatación que admite tu vinílico.`,
+    `Corta las tiras estrechas tomando la medida en obra en dos puntos: si una pared se desvía, la tira sale en cuña (la lista de cortes indica ancho mínimo–máximo).`
+  ].map(t=>`<li>${t}</li>`).join('');
+}
+
+/* ---------- interaction ---------- */
+const ptrs=new Map();let act=null,pinch=null;
+function hitVert(e,sx,sy){let best=-1,bd=10;e.pts.forEach((p,i)=>{const s=w2s(p),d=Math.hypot(s[0]-sx,s[1]-sy);if(d<bd){bd=d;best=i}});return best}
+function segDist(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((px-a[0])*dx+(py-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy)}
+function hitEdge(e,sx,sy,tol=8){let best=-1,bd=tol;e.pts.forEach((p,i)=>{const d=segDist(sx,sy,w2s(p),w2s(e.pts[(i+1)%e.pts.length]));if(d<bd){bd=d;best=i}});return best}
+function hitEl(w){const c=S.elements.filter(e=>pip(w,e.pts));if(!c.length)return null;c.sort((a,b)=>Math.abs(area(a.pts))-Math.abs(area(b.pts)));return c[0]}
+function snapXY(e,i,x,y){const tol=6/view.s;let bx=r5(x),by=r5(y),dx=tol,dy=tol;for(const f of S.elements)f.pts.forEach((p,j)=>{if(f===e&&j===i)return;if(Math.abs(p[0]-x)<dx){dx=Math.abs(p[0]-x);bx=p[0]}if(Math.abs(p[1]-y)<dy){dy=Math.abs(p[1]-y);by=p[1]}});return [bx,by]}
+function pieceAt(w){if(!R||!R.pieces)return null;const [u,v]=R.toUV(w),i=Math.floor((u-R.u0)/R.r),j=Math.floor((v-R.v0)/R.r);if(i<0||j<0||i>=R.W||j>=R.H)return null;const id=R.pieceOf[j*R.W+i];return id>=0?R.pieces[id]:null}
+cv.addEventListener('pointerdown',ev=>{
+  cv.setPointerCapture(ev.pointerId);const rc=cv.getBoundingClientRect(),sx=ev.clientX-rc.left,sy=ev.clientY-rc.top;ptrs.set(ev.pointerId,[sx,sy]);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),c:[(a[0]+b[0])/2,(a[1]+b[1])/2],v:{...view}};act=null;return}
+  const w=s2w(sx,sy);
+  if(pickRef){let best=null;for(const e of S.elements){if(e.type!=='hole'&&e.type!=='room')continue;const i=hitEdge(e,sx,sy,12);if(i>=0){best=[e,i];break}}if(best){snap();S.lay.refEl=best[0].id;S.lay.refEdge=best[1];S.lay.manual={};w1scan=null;save();fillLay();renderW1();schedule()}pickRef=false;$('#pickref').textContent='Elegir tramo en el plano';hint();draw();return}
+  if(tab==='plan'&&sel){const e=byId(sel);const vi=hitVert(e,sx,sy);if(vi>=0){snap();act={t:'v',e,i:vi,moved:false};selVert=vi;selEdge=-1;draw();return}
+    const ei=hitEdge(e,sx,sy);if(ei>=0){snap();const P=e.pts,a=P[ei],b=P[(ei+1)%P.length],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;act={t:'e',e,i:ei,w0:w,a0:[...a],b0:[...b],n:[-(b[1]-a[1])/l,(b[0]-a[0])/l],moved:false};selEdge=ei;selVert=-1;renderPanel();draw();return}}
+  act={t:'pan',sx,sy,v:{...view},moved:false};
+});
+cv.addEventListener('pointermove',ev=>{
+  const rc=cv.getBoundingClientRect(),sx=ev.clientX-rc.left,sy=ev.clientY-rc.top;
+  if(ptrs.has(ev.pointerId))ptrs.set(ev.pointerId,[sx,sy]);
+  if(pinch&&ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),c=[(a[0]+b[0])/2,(a[1]+b[1])/2],k=d/pinch.d,v=pinch.v;userView=true;view.s=v.s*k;view.ox=c[0]-(pinch.c[0]-v.ox)*k;view.oy=c[1]-(pinch.c[1]-v.oy)*k;draw();return}
+  if(!act){if(tab==='lay')tipAt(sx,sy);return}
+  if(act.t==='pan'){if(Math.hypot(sx-act.sx,sy-act.sy)>4)act.moved=true;if(act.moved){userView=true;view.ox=act.v.ox+sx-act.sx;view.oy=act.v.oy+sy-act.sy;draw()}return}
+  const w=s2w(sx,sy);act.moved=true;
+  if(act.t==='v'){const [x,y]=snapXY(act.e,act.i,w[0],w[1]);act.e.pts[act.i]=[x,y]}
+  else{const d=r5((w[0]-act.w0[0])*act.n[0]+(w[1]-act.w0[1])*act.n[1]),P=act.e.pts,n=P.length;P[act.i]=[r5(act.a0[0]+act.n[0]*d),r5(act.a0[1]+act.n[1]*d)];P[(act.i+1)%n]=[r5(act.b0[0]+act.n[0]*d),r5(act.b0[1]+act.n[1]*d)]}
+  draw();throttlePanel();
+});
+let pt=0;function throttlePanel(){if(pt)return;pt=requestAnimationFrame(()=>{pt=0;renderPanel()})}
+function endPtr(ev){
+  ptrs.delete(ev.pointerId);if(ptrs.size<2)pinch=null;
+  if(!act)return;const a=act;act=null;
+  if(a.t==='v'||a.t==='e'){if(a.moved)geomChanged();else hist.pop();renderPanel();return}
+  if(a.t==='pan'&&!a.moved){const rc=cv.getBoundingClientRect(),w=s2w(ev.clientX-rc.left,ev.clientY-rc.top);
+    if(tab==='plan'){const e=hitEl(w);sel=e?e.id:null;selEdge=-1;selVert=-1;if(e){const ei=hitEdge(e,ev.clientX-rc.left,ev.clientY-rc.top);if(ei>=0)selEdge=ei}renderPanel();draw()}
+    else{const p=pieceAt(w);selPiece=p?p.id:null;selComp=p?p.ckey:null;renderSel();draw()}}
+}
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('pointerleave',()=>{$('#tip').hidden=true});
+cv.addEventListener('wheel',ev=>{ev.preventDefault();const rc=cv.getBoundingClientRect();zoomAt(ev.clientX-rc.left,ev.clientY-rc.top,Math.exp(-ev.deltaY*.0015))},{passive:false});
+function zoomAt(x,y,k){userView=true;const ns=Math.min(40,Math.max(.1,view.s*k));k=ns/view.s;view.ox=x-(x-view.ox)*k;view.oy=y-(y-view.oy)*k;view.s=ns;draw()}
+$('#zin').addEventListener('click',()=>zoomAt(W/2,H/2,1.4));$('#zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.4));$('#zfit').addEventListener('click',()=>{fit();userView=false;draw()});
+function tipAt(sx,sy){const p=pieceAt(s2w(sx,sy)),tip=$('#tip');if(!p){tip.hidden=true;return}
+  tip.innerHTML=`<b>${rowName(p.k)}, pieza ${p.idx}</b><br>${pdesc(p)}<br>${esc(p.room)}${note(p)?'<br>'+esc(note(p)):''}`;tip.hidden=false;
+  const tw=tip.offsetWidth,th=tip.offsetHeight;tip.style.left=Math.min(W-tw-8,sx+14)+'px';tip.style.top=Math.max(8,sy-th-10)+'px'}
+document.addEventListener('keydown',ev=>{
+  const inField=ev.target.closest('input,select,textarea');
+  if((ev.ctrlKey||ev.metaKey)&&!inField&&ev.key.toLowerCase()==='z'){ev.preventDefault();ev.shiftKey?redo():undo();return}
+  if((ev.ctrlKey||ev.metaKey)&&!inField&&ev.key.toLowerCase()==='y'){ev.preventDefault();redo();return}
+  if(inField||tab!=='plan'||!sel)return;
+  const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];
+  if(ev.key==='Escape'){sel=null;renderPanel();draw();return}
+  if(!mv)return;const e=byId(sel),st=ev.shiftKey?5:.5;ev.preventDefault();
+  const idx=selVert>=0?[selVert]:selEdge>=0?[selEdge,(selEdge+1)%e.pts.length]:e.pts.map((_,i)=>i);
+  snap();for(const i of idx){e.pts[i][0]=r5(e.pts[i][0]+mv[0]*st);e.pts[i][1]=r5(e.pts[i][1]+mv[1]*st)}geomChanged();renderPanel();
+});
+$('#undo').addEventListener('click',undo);$('#redo').addEventListener('click',redo);
+function hint(){$('#hint').textContent=pickRef?'Toca el tramo desde el que quieres empezar a colocar.':tab==='plan'?'Arrastra vértices o paredes del elemento seleccionado · flechas: 0,5 cm (Mayús: 5 cm) · rueda o pellizco: zoom':'Toca una pieza para ver sus medidas y mover las juntas de su fila'}
+function setTab(t){tab=t;$('#t-plan').setAttribute('aria-selected',t==='plan');$('#t-lay').setAttribute('aria-selected',t==='lay');$('#p-plan').hidden=t!=='plan';$('#p-lay').hidden=t!=='lay';$('#legend').hidden=t!=='lay';$('#tip').hidden=true;hint();if(t==='lay'){fillLay();run()}else draw()}
+$('#t-plan').addEventListener('click',()=>setTab('plan'));$('#t-lay').addEventListener('click',()=>setTab('lay'));
+const themeObs=new MutationObserver(()=>{readCols();draw()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener&&mq.addEventListener('change',()=>{readCols();draw()});
+readCols();renderPanel();fillLay();hint();
+const ro=new ResizeObserver(resize);ro.observe(stage);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+window.vinilo={state:()=>S,result:()=>R,setTab};
+}
+</script>
+</body>
+</html>
